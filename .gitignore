@@ -1,0 +1,50 @@
+# Environments
+.env
+.env.local
+.env.*.local
+venv/
+ENV/
+env/
+.venv/
+
+# Dependencies
+node_modules/
+jspm_packages/
+typings/
+
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# ONNX Models
+*.onnx
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS/Editors
+.DS_Store
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+student_faces/
+TE Computer A 25-26.xlsx
+
+# Build outputs & local tooling artifacts
+dist/
+frontend/dist/
+.playwright-cli/
+.aistudio/
+*.tsbuildinfo
+

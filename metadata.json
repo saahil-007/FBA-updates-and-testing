@@ -1,0 +1,6 @@
+{
+  "name": "FBA - Face Based Attendance",
+  "description": "Seamless attendance tracking powered by AI facial recognition technology.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,21 @@
+fastapi
+uvicorn
+gunicorn
+# Force redeploy trigger
+psycopg[binary,pool]
+PyJWT
+python-dotenv
+huggingface_hub
+requests
+pillow
+opencv-python-headless
+numpy
+pydantic
+pydantic-settings
+python-multipart
+onnxruntime
+pandas
+openpyxl
+fpdf
+httptools
+websockets
