@@ -61,6 +61,7 @@ const NewAttendance = () => {
   
   // Classroom validation state
   const [classroomError, setClassroomError] = useState<string | null>(null);
+  const [useGeofencing, setUseGeofencing] = useState(true);
 
   useEffect(() => {
     checkUser();
@@ -193,17 +194,19 @@ const NewAttendance = () => {
     setCapturingLocation(true);
     
     try {
-      // Capture teacher's location (will be used as geofence center)
-      toast.info("Capturing your location...");
-      const location = await captureTeacherLocation();
-      
-      if (!location) {
-        toast.error("Location capture failed! Teacher location is required for this session.");
-        setSubmitting(false);
-        setCapturingLocation(false);
-        return;
-      } else {
-        toast.success(`Location captured: ${location.lat.toFixed(4)}, ${location.lon.toFixed(4)}`);
+      let location = null;
+      if (useGeofencing) {
+        toast.info("Capturing your location...");
+        location = await captureTeacherLocation();
+        
+        if (!location) {
+          toast.error("Location capture failed! Teacher location is required when geofencing is enabled.");
+          setSubmitting(false);
+          setCapturingLocation(false);
+          return;
+        } else {
+          toast.success(`Location captured: ${location.lat.toFixed(4)}, ${location.lon.toFixed(4)}`);
+        }
       }
 
       // Calculate end time
@@ -223,10 +226,10 @@ const NewAttendance = () => {
           class_name: formData.classroom,
           start_time: formData.startTime,
           end_time: endTime,
-          teacher_latitude: location?.lat,
-          teacher_longitude: location?.lon,
-          geofence_radius: DEFAULT_GEOFENCE_RADIUS,
-          use_teacher_location: true,
+          teacher_latitude: useGeofencing ? location?.lat : null,
+          teacher_longitude: useGeofencing ? location?.lon : null,
+          geofence_radius: useGeofencing ? DEFAULT_GEOFENCE_RADIUS : 0,
+          use_teacher_location: useGeofencing,
         }),
       });
 
@@ -305,27 +308,28 @@ const NewAttendance = () => {
 
   return (
     <div className="min-h-screen bg-background pb-20 md:pb-0">
-      {/* Mobile Header */}
-      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-xl border-b border-border safe-top">
-        <div className="flex items-center justify-between h-14 px-4">
-          <div className="flex items-center gap-3">
+      {/* Header */}
+      <header className="sticky top-0 z-50 bg-background border-b border-border">
+        <div className="max-w-lg mx-auto flex items-center justify-between h-14 px-4">
+          <div className="flex items-center gap-2">
             <Button 
               variant="ghost" 
               size="icon" 
               onClick={() => navigate("/teacher/dashboard")}
-              className="h-9 w-9"
+              className="h-10 w-10 text-muted-foreground hover:text-foreground touch-manipulation"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
-            <h1 className="text-lg font-bold">New Session</h1>
+            <h1 className="text-base font-bold font-poppins">New Session</h1>
           </div>
           <Button 
             variant="ghost" 
             size="icon" 
             onClick={handleLogout}
-            className="h-9 w-9"
+            className="h-10 w-10 text-muted-foreground hover:text-red-400 touch-manipulation"
+            title="Logout"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-5 w-5" />
           </Button>
         </div>
       </header>
@@ -479,8 +483,29 @@ const NewAttendance = () => {
                 </div>
               </div>
 
-              {/* Location Status */}
+              {/* Geofencing Enable / Disable Toggle */}
               <div className="pt-2 border-t border-border mt-4">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-background border border-border">
+                  <div>
+                    <Label className="text-xs font-semibold">GPS Geofencing</Label>
+                    <p className="text-[11px] text-muted-foreground">Restrict student attendance to classroom radius (50m)</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUseGeofencing(!useGeofencing)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                      useGeofencing 
+                        ? "bg-primary text-primary-foreground" 
+                        : "bg-muted text-muted-foreground hover:bg-accent"
+                    }`}
+                  >
+                    {useGeofencing ? "Enabled" : "Disabled"}
+                  </button>
+                </div>
+              </div>
+
+              {/* Location Status */}
+              <div className={`pt-2 mt-4 ${!useGeofencing ? 'opacity-50 pointer-events-none' : ''}`}>
                 <div className="flex items-center justify-between mb-2">
                   <Label className="text-xs font-semibold flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5" />
