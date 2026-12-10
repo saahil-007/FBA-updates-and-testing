@@ -76,7 +76,7 @@ export default function ManageStudents() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Active top tab
-  const [activeTab, setActiveTab] = useState<"students" | "promotion" | "subjects">("students");
+  const [activeTab, setActiveTab] = useState<"students" | "rolls" | "subjects">("students");
 
   // Core student data
   const [students, setStudents] = useState<StudentRecord[]>([]);
@@ -118,14 +118,6 @@ export default function ManageStudents() {
   // Delete student modal state
   const [studentToDelete, setStudentToDelete] = useState<StudentRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-
-  // Class Promotion state
-  const [promoteFromYear, setPromoteFromYear] = useState("TE");
-  const [promoteToYear, setPromoteToYear] = useState("BE");
-  const [promoteBranch, setPromoteBranch] = useState("All");
-  const [promoteDivision, setPromoteDivision] = useState("All");
-  const [isPromoting, setIsPromoting] = useState(false);
-  const [isConfirmPromoteOpen, setIsConfirmPromoteOpen] = useState(false);
 
   // Roll Number Reassignment state
   const [rollFilterYear, setRollFilterYear] = useState("BE");
@@ -204,15 +196,6 @@ export default function ManageStudents() {
     return { total, enrolled, missing };
   }, [students]);
 
-  // Count candidates for promotion
-  const promotionCandidatesCount = useMemo(() => {
-    return students.filter((s) => {
-      const matchYear = s.year.toUpperCase() === promoteFromYear.toUpperCase();
-      const matchBranch = promoteBranch === "All" || s.branch.toUpperCase() === promoteBranch.toUpperCase();
-      const matchDiv = promoteDivision === "All" || s.division.toUpperCase() === promoteDivision.toUpperCase();
-      return matchYear && matchBranch && matchDiv;
-    }).length;
-  }, [students, promoteFromYear, promoteBranch, promoteDivision]);
 
   // Students available for roll reassignment
   const rollEditorStudents = useMemo(() => {
@@ -388,36 +371,6 @@ export default function ManageStudents() {
     }
   };
 
-  // Class Promotion action
-  const handleExecutePromotion = async () => {
-    try {
-      setIsPromoting(true);
-      const res = await apiFetch("/students/promote", {
-        method: "POST",
-        body: JSON.stringify({
-          from_year: promoteFromYear,
-          to_year: promoteToYear,
-          branch: promoteBranch !== "All" ? promoteBranch : undefined,
-          division: promoteDivision !== "All" ? promoteDivision : undefined,
-        }),
-      });
-
-      if (res.success) {
-        toast.success(res.message || `Promoted students to ${promoteToYear}!`, {
-          icon: <ShieldCheck className="w-5 h-5 text-green-500" />,
-        });
-        setIsConfirmPromoteOpen(false);
-        await fetchStudents();
-        // Switch roll editor year to newly promoted year
-        setRollFilterYear(promoteToYear);
-      }
-    } catch (err: any) {
-      console.error("Promotion error:", err);
-      toast.error(err.message || "Failed to promote class");
-    } finally {
-      setIsPromoting(false);
-    }
-  };
 
   // Roll editor changes
   const handleRollChange = (studentId: string, value: string) => {
@@ -631,15 +584,15 @@ export default function ManageStudents() {
             <span className="truncate">Students & Faces</span>
           </button>
           <button
-            onClick={() => setActiveTab("promotion")}
+            onClick={() => setActiveTab("rolls")}
             className={`py-2 px-2 sm:px-3 text-xs sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
-              activeTab === "promotion"
+              activeTab === "rolls"
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground hover:bg-accent/40"
             }`}
           >
-            <GraduationCap className="w-4 h-4 shrink-0" />
-            <span className="truncate">Promotion & Rolls</span>
+            <FileSpreadsheet className="w-4 h-4 shrink-0" />
+            <span className="truncate">Roll Numbers</span>
           </button>
           <button
             onClick={() => setActiveTab("subjects")}
@@ -874,127 +827,10 @@ export default function ManageStudents() {
         )}
 
         {/* ========================================================= */}
-        {/* TAB 2: PROMOTION & ROLL REASSIGNMENT                      */}
+        {/* TAB 2: ROLL NUMBERS REASSIGNMENT                          */}
         {/* ========================================================= */}
-        {activeTab === "promotion" && (
+        {activeTab === "rolls" && (
           <div className="space-y-4">
-            {/* Class Promotion Card */}
-            <Card className="bg-card border-border">
-              <CardHeader className="p-4 pb-2">
-                <div className="flex items-center gap-2">
-                  <div className="p-2 rounded-lg bg-primary/10 text-primary">
-                    <GraduationCap className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-base font-semibold">1-Tap Class Promotion</CardTitle>
-                    <CardDescription className="text-xs">
-                      Promote class students from TE to BE with 100% biometric vector preservation
-                    </CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-4 space-y-4">
-                {/* Safeguard Notice */}
-                <div className="p-3 rounded-lg bg-background border border-border text-xs space-y-1">
-                  <div className="font-semibold text-foreground flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-green-500" />
-                    Biometrics & Face Descriptors 100% Preserved
-                  </div>
-                  <p className="text-muted-foreground leading-relaxed">
-                    Promotion updates the academic year in PostgreSQL. All 512-dimensional facial recognition
-                    embeddings and past session attendance records are fully preserved. Students do NOT need to
-                    re-enroll their photos.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">From Year</Label>
-                    <Select value={promoteFromYear} onValueChange={setPromoteFromYear}>
-                      <SelectTrigger className="h-10 bg-background border-border text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {YEARS.filter((y) => y !== "All").map((y) => (
-                          <SelectItem key={y} value={y}>
-                            {y}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">To Year</Label>
-                    <Select value={promoteToYear} onValueChange={setPromoteToYear}>
-                      <SelectTrigger className="h-10 bg-background border-border text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {YEARS.filter((y) => y !== "All").map((y) => (
-                          <SelectItem key={y} value={y}>
-                            {y}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Branch</Label>
-                    <Select value={promoteBranch} onValueChange={setPromoteBranch}>
-                      <SelectTrigger className="h-10 bg-background border-border text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {BRANCHES.map((b) => (
-                          <SelectItem key={b} value={b}>
-                            {b}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Division</Label>
-                    <Select value={promoteDivision} onValueChange={setPromoteDivision}>
-                      <SelectTrigger className="h-10 bg-background border-border text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {DIVISIONS.map((d) => (
-                          <SelectItem key={d} value={d}>
-                            {d}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border">
-                  <div className="text-xs text-muted-foreground">
-                    Matching students to promote:{" "}
-                    <span className="font-bold text-foreground">{promotionCandidatesCount}</span>
-                  </div>
-
-                  <Button
-                    onClick={() => setIsConfirmPromoteOpen(true)}
-                    disabled={promotionCandidatesCount === 0 || isPromoting}
-                    className="w-full sm:w-auto h-10 px-5 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
-                  >
-                    {isPromoting ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    ) : (
-                      <ArrowRight className="w-4 h-4 mr-2" />
-                    )}
-                    Promote {promotionCandidatesCount} Student(s) to {promoteToYear}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
             {/* Interactive Roll Number Reassignment Card */}
             <Card className="bg-card border-border">
               <CardHeader className="p-4 pb-2">
@@ -1006,7 +842,7 @@ export default function ManageStudents() {
                     <div>
                       <CardTitle className="text-base font-semibold">Roll Sheet Editor</CardTitle>
                       <CardDescription className="text-xs">
-                        Enter updated roll numbers for promoted BE students
+                        Enter and update roll numbers for BE students
                       </CardDescription>
                     </div>
                   </div>
@@ -1067,8 +903,7 @@ export default function ManageStudents() {
                 {/* Roll Assignment Table */}
                 {rollEditorStudents.length === 0 ? (
                   <div className="py-8 text-center text-xs text-muted-foreground">
-                    No students found for Year {rollFilterYear} Div {rollFilterDivision}. Promote TE students above or
-                    change filters.
+                    No students found for Year {rollFilterYear} Div {rollFilterDivision}.
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-[480px] overflow-y-auto pr-1">
@@ -1680,50 +1515,6 @@ export default function ManageStudents() {
         </DialogContent>
       </Dialog>
 
-      {/* ========================================================= */}
-      {/* MODAL 4: CONFIRM PROMOTION                                */}
-      {/* ========================================================= */}
-      <Dialog open={isConfirmPromoteOpen} onOpenChange={setIsConfirmPromoteOpen}>
-        <DialogContent className="max-w-md bg-card border-border text-foreground">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold">Confirm Class Promotion</DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Are you sure you want to promote {promotionCandidatesCount} student(s) from{" "}
-              <span className="font-bold text-foreground">{promoteFromYear}</span> to{" "}
-              <span className="font-bold text-foreground">{promoteToYear}</span>?
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="p-3 rounded-lg bg-background border border-border text-xs text-muted-foreground space-y-1">
-            <p className="font-semibold text-foreground">Safe Operation</p>
-            <p>
-              • All facial embeddings (face_descriptor) remain unchanged in PostgreSQL.
-              <br />
-              • Attendance records remain intact.
-              <br />
-              • Students can immediately be selected for BE Semester 8 attendance sessions.
-            </p>
-          </div>
-
-          <DialogFooter className="pt-2 gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setIsConfirmPromoteOpen(false)}
-              className="h-10 text-xs border-border"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleExecutePromotion}
-              disabled={isPromoting}
-              className="h-10 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {isPromoting ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
-              Confirm Promotion
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* ========================================================= */}
       {/* MODAL 5: DELETE STUDENT                                   */}

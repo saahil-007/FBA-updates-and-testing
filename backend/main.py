@@ -169,9 +169,67 @@ app.add_middleware(
 db: Database = create_db_from_env()
 
 
-def ensure_default_metadata_and_be_subjects(database: Database):
-    """Seed academic years, branches, divisions, and Mumbai University BE Semester 8 subjects."""
+def perform_db_cleanup_and_dedup(database: Database):
+    """
+    Remove duplicate tables, remove duplicate student entries (preferring face-enrolled records),
+    and clear historic attendance/session records while keeping necessary reference data and face embeddings safe.
+    """
     try:
+        # 1. Deduplicate students: keep the one with face_descriptor or latest created_at
+        database.execute("""
+            WITH ranked_students AS (
+                SELECT id,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY LOWER(TRIM(roll_no)), LOWER(TRIM(branch)), LOWER(TRIM(year)), LOWER(TRIM(division)) 
+                           ORDER BY (face_descriptor IS NOT NULL) DESC, created_at DESC
+                       ) as rn
+                FROM students
+            )
+            DELETE FROM students
+            WHERE id IN (
+                SELECT id FROM ranked_students WHERE rn > 1
+            );
+        """)
+
+        # 2. Clear historic records (attendance records and sessions)
+        database.execute("DELETE FROM attendance_records;")
+        database.execute("DELETE FROM sessions;")
+
+        # 3. Drop duplicate or extraneous tables if any exist
+        valid_tables = {
+            "users",
+            "branches",
+            "academic_years",
+            "divisions",
+            "classrooms",
+            "subjects",
+            "sessions",
+            "students",
+            "attendance_records"
+        }
+        tables_row = database.fetch_all(
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+        )
+        for row in tables_row:
+            tname = row["tablename"]
+            if tname not in valid_tables:
+                try:
+                    database.execute(f'DROP TABLE IF EXISTS "{tname}" CASCADE;')
+                    logger.info(f"Dropped extraneous table: {tname}")
+                except Exception as drop_err:
+                    logger.warning(f"Failed to drop table {tname}: {drop_err}")
+
+        logger.info("Database cleanup and deduplication completed successfully. Historic records cleared; necessary data and face embeddings kept safe.")
+    except Exception as e:
+        logger.warning(f"Database cleanup encountered non-fatal error: {e}")
+
+
+def ensure_default_metadata_and_be_subjects(database: Database):
+    """Seed academic years, branches, divisions, and Mumbai University BE Semester 8 subjects, and run cleanup/dedup."""
+    try:
+        # Run cleanup of duplicate tables, duplicate student rows, and historic records first
+        perform_db_cleanup_and_dedup(database)
+
         # Ensure academic years FE, SE, TE, BE exist
         for yr in ["FE", "SE", "TE", "BE"]:
             database.execute("INSERT INTO academic_years (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (yr,))
@@ -183,11 +241,6 @@ def ensure_default_metadata_and_be_subjects(database: Database):
             database.execute("INSERT INTO divisions (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (div,))
 
         # Seed BE Semester 8 Subjects
-        # Core Subject, Labs & Project:
-        # CSC801: Distributed Computing, CSL801: Distributed Computing Lab, CSP801: Major Project II
-        # Department Level Optional Course 5 & Lab 5: CSDC8011 & CSDL8011: Deep Learning & Lab
-        # Department Level Optional Course 6 & Lab 6: CSDC8023 & CSDL8023: Social Media Analytics & Lab
-        # Institute Level Optional Course II: ILO8021: Project Management
         be_subjects = [
             ("CSC801", "Distributed Computing", "COMPS", "BE", "8"),
             ("CSL801", "Distributed Computing Lab", "COMPS", "BE", "8"),
@@ -211,6 +264,18 @@ def ensure_default_metadata_and_be_subjects(database: Database):
         logger.info("Default metadata and BE Sem 8 subjects verified and seeded.")
     except Exception as e:
         logger.warning(f"Metadata auto-seeding encountered non-fatal error: {e}")
+
+
+@app.post("/admin/db-cleanup")
+async def admin_db_cleanup(current_user: Dict[str, Any] = Depends(get_current_user)):
+    """Manually trigger database deduplication, cleanup of extraneous tables, and clearing of historic records."""
+    perform_db_cleanup_and_dedup(db)
+    if embedding_manager:
+        embedding_manager.cache.clear()
+        embedding_manager.matrix_cache.clear()
+        embedding_manager.roll_index.clear()
+        embedding_manager.marked_cache.clear()
+    return {"success": True, "message": "Database successfully cleaned, deduplicated, and historic records cleared."}
 
 
 @app.get("/health")
