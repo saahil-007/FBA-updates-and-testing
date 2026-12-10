@@ -97,27 +97,39 @@ const TeacherDashboard = () => {
         </div>
 
         {/* Quick Actions - Large Touch-Friendly Buttons */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-2.5">
           <Button 
-            className="h-24 flex-col gap-2 bg-primary hover:bg-primary/90 shadow-lg rounded-xl"
+            className="h-24 flex-col gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl p-2"
             onClick={() => navigate("/teacher/new-attendance")}
           >
-            <Camera className="w-7 h-7" />
+            <Camera className="w-6 h-6" />
             <div className="text-center">
-              <div className="font-semibold text-sm">Take Attendance</div>
-              <div className="text-xs opacity-80">New Session</div>
+              <div className="font-semibold text-xs leading-tight">Take Attendance</div>
+              <div className="text-[10px] opacity-80 mt-0.5">New Session</div>
             </div>
           </Button>
 
           <Button 
             variant="outline"
-            className="h-24 flex-col gap-2 border-2 hover:bg-accent rounded-xl"
+            className="h-24 flex-col gap-1.5 border border-border bg-card/60 hover:bg-accent rounded-xl p-2"
+            onClick={() => navigate("/teacher/students")}
+          >
+            <Users className="w-6 h-6 text-primary" />
+            <div className="text-center">
+              <div className="font-semibold text-xs leading-tight">Class Directory</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">Manage Faces</div>
+            </div>
+          </Button>
+
+          <Button 
+            variant="outline"
+            className="h-24 flex-col gap-1.5 border border-border bg-card/60 hover:bg-accent rounded-xl p-2"
             onClick={() => navigate("/teacher/past-sessions")}
           >
-            <History className="w-7 h-7 text-primary" />
+            <History className="w-6 h-6 text-primary" />
             <div className="text-center">
-              <div className="font-semibold text-sm">Past Sessions</div>
-              <div className="text-xs text-muted-foreground">View History</div>
+              <div className="font-semibold text-xs leading-tight">Past Sessions</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">View History</div>
             </div>
           </Button>
         </div>

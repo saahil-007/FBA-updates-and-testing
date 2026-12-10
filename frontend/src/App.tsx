@@ -14,6 +14,7 @@ import TeacherPastSessions from "./pages/TeacherPastSessions";
 import SessionDetails from "./pages/SessionDetails";
 import StudentListView from "./pages/StudentListView";
 import StudentCapture from "./pages/StudentCapture";
+import ManageStudents from "./pages/ManageStudents";
 import NiceTry from "./pages/NiceTry";
 import NotFound from "./pages/NotFound";
 import { useEffect, useState } from "react";
@@ -104,6 +105,12 @@ const App = () => (
           <Route path="/teacher/past-sessions" element={
             <ProtectedRoute>
               <TeacherPastSessions />
+            </ProtectedRoute>
+          } />
+
+          <Route path="/teacher/students" element={
+            <ProtectedRoute>
+              <ManageStudents />
             </ProtectedRoute>
           } />
           

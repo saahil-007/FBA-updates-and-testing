@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { Home, Camera, Clock, PlusCircle } from "lucide-react";
+import { Home, Users, Clock, PlusCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -21,6 +21,12 @@ const navItems: NavItem[] = [
     label: "New Session",
     path: "/teacher/new-attendance",
     activePaths: ["/teacher/new-attendance"]
+  },
+  {
+    icon: Users,
+    label: "Students",
+    path: "/teacher/students",
+    activePaths: ["/teacher/students"]
   },
   {
     icon: Clock,

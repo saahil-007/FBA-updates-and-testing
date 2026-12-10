@@ -1,5 +1,6 @@
 import os
 import gc
+import json
 import time
 import base64
 import logging
@@ -2307,6 +2308,180 @@ async def lookup_student(roll_no: str, branch: str, year: str, division: str):
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
     return student
+
+
+class StudentCreate(BaseModel):
+    name: str
+    roll_no: str
+    branch: str
+    year: str
+    division: str
+    batch: Optional[str] = None
+
+
+@app.get("/students")
+async def list_students(
+    branch: Optional[str] = None,
+    year: Optional[str] = None,
+    division: Optional[str] = None,
+    search: Optional[str] = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Teacher endpoint to query and manage students with face enrollment status."""
+    conditions = []
+    params = []
+
+    if branch and branch != "all":
+        conditions.append("branch ILIKE %s")
+        params.append(branch)
+    if year and year != "all":
+        conditions.append("year ILIKE %s")
+        params.append(year)
+    if division and division != "all":
+        conditions.append("division ILIKE %s")
+        params.append(division)
+    if search and search.strip():
+        search_pattern = f"%{search.strip()}%"
+        conditions.append("(name ILIKE %s OR roll_no ILIKE %s)")
+        params.extend([search_pattern, search_pattern])
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    query = f"""
+        SELECT id, name, roll_no, branch, year, division, batch,
+               (face_descriptor IS NOT NULL) AS has_face_enrolled,
+               created_at
+        FROM students
+        {where_clause}
+        ORDER BY branch, year, division, roll_no
+    """
+    students = db.fetch_all(query, params if params else None)
+    return {"total_count": len(students), "students": students}
+
+
+@app.post("/students")
+async def create_student(
+    payload: StudentCreate,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Add a new student into the class database."""
+    name = payload.name.strip()
+    roll_no = payload.roll_no.strip()
+    branch = payload.branch.strip()
+    year = payload.year.strip()
+    division = payload.division.strip()
+
+    if not name or not roll_no or not branch or not year or not division:
+        raise HTTPException(status_code=400, detail="Name, Roll No, Branch, Year, and Division are required.")
+
+    # Check for duplicate roll_no within the same class
+    existing = db.fetch_one(
+        "SELECT id FROM students WHERE roll_no = %s AND branch ILIKE %s AND year ILIKE %s AND division ILIKE %s",
+        (roll_no, branch, year, division),
+    )
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Student with roll number {roll_no} already exists in {branch} {year} Div {division}.",
+        )
+
+    new_student = db.execute_returning(
+        """
+        INSERT INTO students (name, roll_no, branch, year, division, batch)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        RETURNING id, name, roll_no, branch, year, division, batch, (face_descriptor IS NOT NULL) AS has_face_enrolled, created_at
+        """,
+        (name, roll_no, branch, year, division, payload.batch.strip() if payload.batch else None),
+    )
+    if not new_student:
+        raise HTTPException(status_code=500, detail="Failed to create student.")
+
+    return {"success": True, "student": new_student}
+
+
+@app.post("/students/{student_id}/photo")
+async def upload_student_photo(
+    student_id: str,
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Upload a student photo, detect face, generate 512-d ArcFace embedding with TTA,
+    and safely store the embedding JSON in the database.
+    """
+    if not recognizer or not detector:
+        raise HTTPException(status_code=503, detail="Face recognition engine is still initializing.")
+
+    student = db.fetch_one("SELECT id, name, roll_no FROM students WHERE id = %s", (student_id,))
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found.")
+
+    contents = await file.read()
+    nparr = np.frombuffer(contents, np.uint8)
+    img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+    if img is None:
+        raise HTTPException(status_code=400, detail="Invalid image file format.")
+
+    # Run detection
+    bboxes, kpss = detector.detect(img, max_num=2, allow_low_thresh_fallback=True)
+    if not bboxes:
+        raise HTTPException(
+            status_code=400,
+            detail="No face detected in the photo. Please ensure good lighting and clear face visibility.",
+        )
+    if len(bboxes) > 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Multiple faces detected in the photo. Please upload a photo with only one student's face.",
+        )
+
+    # Extract 512-dim embedding using test-time augmentation (TTA) for enrollment quality
+    embeddings = recognizer.get_embeddings(img, [bboxes[0]], [kpss[0]] if kpss else None, use_tta=True)
+    if not embeddings:
+        raise HTTPException(status_code=400, detail="Failed to extract facial features. Please try another photo.")
+
+    vec = np.asarray(embeddings[0], dtype=np.float32).flatten()
+    norm = float(np.linalg.norm(vec))
+    if norm > 0:
+        vec = vec / norm
+
+    json_emb = json.dumps(vec.tolist())
+
+    db.execute("UPDATE students SET face_descriptor = %s WHERE id = %s", (json_emb, student_id))
+
+    if embedding_manager:
+        # Clear active session cache so any active or future session reloads the new embedding immediately
+        embedding_manager.cache.clear()
+        embedding_manager.matrix_cache.clear()
+        embedding_manager.roll_index.clear()
+        embedding_manager.marked_cache.clear()
+
+    return {
+        "success": True,
+        "message": f"Face enrolled successfully for {student['name']} (Roll: {student['roll_no']})",
+        "has_face_enrolled": True,
+    }
+
+
+@app.delete("/students/{student_id}")
+async def delete_student(
+    student_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Delete a student and their attendance records."""
+    existing = db.fetch_one("SELECT id, name, roll_no FROM students WHERE id = %s", (student_id,))
+    if not existing:
+        raise HTTPException(status_code=404, detail="Student not found.")
+
+    db.execute("DELETE FROM students WHERE id = %s", (student_id,))
+
+    if embedding_manager:
+        embedding_manager.cache.clear()
+        embedding_manager.matrix_cache.clear()
+        embedding_manager.roll_index.clear()
+        embedding_manager.marked_cache.clear()
+
+    return {"success": True, "message": f"Student {existing['name']} (Roll: {existing['roll_no']}) deleted successfully."}
+
 
 
 if __name__ == "__main__":
