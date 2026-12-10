@@ -14,14 +14,18 @@ def _resolve_onnx_threads() -> int:
             return max(1, int(env_val))
         except ValueError:
             pass
-    return max(1, min(4, os.cpu_count() or 2))
+    return 1
 
 
 class FaceDetector:
     def __init__(self, model_path: str):
         threads = _resolve_onnx_threads()
         sess_options = ort.SessionOptions()
-        sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        # Disable memory arena to prevent pre-allocating large chunks (critical for 512MB container limit)
+        sess_options.enable_cpu_mem_arena = False
+        sess_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        # Basic optimization avoids in-memory tensor duplication during constant folding
+        sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
         sess_options.intra_op_num_threads = threads
         sess_options.inter_op_num_threads = 1
 
@@ -34,9 +38,8 @@ class FaceDetector:
         self.input_name = self.session.get_inputs()[0].name
         self.strides = [8, 16, 32]
         self._anchor_cache = {}
-        # Precompute anchor grids for fast 320x320 live inference and 640x640 high-res inference
-        for size in (320, 640):
-            self._anchor_cache[size] = self._generate_anchor_centers((size, size))
+        # Precompute anchor grid only for 320x320 live stream to conserve memory
+        self._anchor_cache[320] = self._generate_anchor_centers((320, 320))
 
         self.target_size = (320, 320)
         self.anchor_centers = self._anchor_cache[320]

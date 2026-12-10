@@ -23,7 +23,7 @@ def _resolve_onnx_threads() -> int:
             return max(1, int(env_val))
         except ValueError:
             pass
-    return max(1, min(4, os.cpu_count() or 2))
+    return 1
 
 
 def _softmax(logits: np.ndarray) -> np.ndarray:
@@ -58,7 +58,9 @@ class AntiSpoofDetector:
     def __init__(self, model_path: str, threshold: float = 0.50):
         threads = _resolve_onnx_threads()
         sess_options = ort.SessionOptions()
-        sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        sess_options.enable_cpu_mem_arena = False
+        sess_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
         sess_options.intra_op_num_threads = threads
         sess_options.inter_op_num_threads = 1
 

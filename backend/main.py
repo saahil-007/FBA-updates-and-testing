@@ -1,4 +1,5 @@
 import os
+import gc
 import time
 import base64
 import logging
@@ -112,12 +113,15 @@ async def initialize_services():
             logger.error(f"Failed to download recognizer model: {e}")
             raise
         
-        # Initialize services one by one
+        # Initialize services one by one with explicit garbage collection
+        gc.collect()
         detector = FaceDetector(det_path)
         logger.info("Detector initialized.")
-        
+        gc.collect()
+
         recognizer = FaceRecognizer(rec_path)
         logger.info("Recognizer initialized.")
+        gc.collect()
 
         # Download & initialize MiniFASNet-V2 passive anti-spoofing (non-fatal fallback if offline)
         try:
@@ -128,11 +132,13 @@ async def initialize_services():
             antispoof = AntiSpoofDetector(antispoof_path, threshold=ANTISPOOF_THRESHOLD)
             liveness_detector.set_antispoof_model(antispoof)
             logger.info("MiniFASNet-V2 anti-spoofing initialized.")
+            gc.collect()
         except Exception as spoof_err:
             logger.warning(f"MiniFASNet-V2 unavailable ({spoof_err}); using ROI texture fallback.")
         
         embedding_manager = EmbeddingManager(db)
         logger.info("Embedding manager initialized.")
+        gc.collect()
         
         init_status = "ready"
         logger.info("All services initialized successfully in background.")
