@@ -67,11 +67,11 @@ const NewAttendance = () => {
     fetchData();
   }, []);
 
-  // Update duration based on subject code
+  // Update duration based on subject code (2 hours for CSL core labs and CSDL elective labs)
   useEffect(() => {
     if (formData.subject) {
       const selectedSubject = subjects.find(s => s.code === formData.subject);
-      if (selectedSubject && selectedSubject.code.startsWith("CSL")) {
+      if (selectedSubject && (selectedSubject.code.startsWith("CSL") || selectedSubject.code.startsWith("CSDL"))) {
         setFormData(prev => ({ ...prev, duration: "2" }));
       } else {
         setFormData(prev => ({ ...prev, duration: "1" }));

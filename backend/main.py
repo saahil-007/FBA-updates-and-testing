@@ -168,6 +168,51 @@ app.add_middleware(
 # Neon Postgres setup
 db: Database = create_db_from_env()
 
+
+def ensure_default_metadata_and_be_subjects(database: Database):
+    """Seed academic years, branches, divisions, and Mumbai University BE Semester 8 subjects."""
+    try:
+        # Ensure academic years FE, SE, TE, BE exist
+        for yr in ["FE", "SE", "TE", "BE"]:
+            database.execute("INSERT INTO academic_years (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (yr,))
+        # Ensure branches exist
+        for br in ["COMPS", "IT", "EXTC", "AIDS"]:
+            database.execute("INSERT INTO branches (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (br,))
+        # Ensure divisions exist
+        for div in ["A", "B", "C"]:
+            database.execute("INSERT INTO divisions (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (div,))
+
+        # Seed BE Semester 8 Subjects
+        # Core Subject, Labs & Project:
+        # CSC801: Distributed Computing, CSL801: Distributed Computing Lab, CSP801: Major Project II
+        # Department Level Optional Course 5 & Lab 5: CSDC8011 & CSDL8011: Deep Learning & Lab
+        # Department Level Optional Course 6 & Lab 6: CSDC8023 & CSDL8023: Social Media Analytics & Lab
+        # Institute Level Optional Course II: ILO8021: Project Management
+        be_subjects = [
+            ("CSC801", "Distributed Computing", "COMPS", "BE", "8"),
+            ("CSL801", "Distributed Computing Lab", "COMPS", "BE", "8"),
+            ("CSP801", "Major Project II", "COMPS", "BE", "8"),
+            ("CSDC8011", "Deep Learning", "COMPS", "BE", "8"),
+            ("CSDL8011", "Deep Learning Lab", "COMPS", "BE", "8"),
+            ("CSDC8023", "Social Media Analytics", "COMPS", "BE", "8"),
+            ("CSDL8023", "Social Media Analytics Lab", "COMPS", "BE", "8"),
+            ("ILO8021", "Project Management", "COMPS", "BE", "8"),
+        ]
+        for code, name, branch, year, sem in be_subjects:
+            database.execute(
+                """
+                INSERT INTO subjects (code, name, branch, year, semester)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (code) DO UPDATE 
+                SET name = EXCLUDED.name, branch = EXCLUDED.branch, year = EXCLUDED.year, semester = EXCLUDED.semester
+                """,
+                (code, name, branch, year, sem),
+            )
+        logger.info("Default metadata and BE Sem 8 subjects verified and seeded.")
+    except Exception as e:
+        logger.warning(f"Metadata auto-seeding encountered non-fatal error: {e}")
+
+
 @app.get("/health")
 async def health_check():
     # Production healthcheck for monitoring systems
@@ -2110,8 +2155,9 @@ async def auth_me(current_user: Dict[str, Any] = Depends(get_current_user)):
 async def get_metadata():
     """Fetch branches, academic_years, divisions, and subjects for session creation."""
     try:
+        ensure_default_metadata_and_be_subjects(db)
         branches = db.fetch_all("SELECT name FROM branches ORDER BY name")
-        years = db.fetch_all("SELECT name FROM academic_years")
+        years = db.fetch_all("SELECT name FROM academic_years ORDER BY name")
         divisions = db.fetch_all("SELECT name FROM divisions ORDER BY name")
         subjects = db.fetch_all("SELECT * FROM subjects ORDER BY code")
         return {
@@ -2319,6 +2365,39 @@ class StudentCreate(BaseModel):
     batch: Optional[str] = None
 
 
+class StudentUpdate(BaseModel):
+    name: Optional[str] = None
+    roll_no: Optional[str] = None
+    branch: Optional[str] = None
+    year: Optional[str] = None
+    division: Optional[str] = None
+    batch: Optional[str] = None
+
+
+class ClassPromotionRequest(BaseModel):
+    from_year: str
+    to_year: str
+    branch: Optional[str] = None
+    division: Optional[str] = None
+
+
+class BulkRollItem(BaseModel):
+    student_id: str
+    new_roll_no: str
+
+
+class BulkRollUpdateRequest(BaseModel):
+    updates: List[BulkRollItem]
+
+
+class SubjectCreate(BaseModel):
+    code: str
+    name: str
+    branch: Optional[str] = "COMPS"
+    year: Optional[str] = "BE"
+    semester: Optional[str] = "8"
+
+
 @app.get("/students")
 async def list_students(
     branch: Optional[str] = None,
@@ -2481,6 +2560,235 @@ async def delete_student(
         embedding_manager.marked_cache.clear()
 
     return {"success": True, "message": f"Student {existing['name']} (Roll: {existing['roll_no']}) deleted successfully."}
+
+
+@app.put("/students/{student_id}")
+async def update_student(
+    student_id: str,
+    payload: StudentUpdate,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Update student attributes such as roll number, name, division, branch, or batch."""
+    student = db.fetch_one("SELECT * FROM students WHERE id = %s", (student_id,))
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found.")
+
+    new_name = payload.name.strip() if payload.name is not None else student["name"]
+    new_roll = payload.roll_no.strip() if payload.roll_no is not None else student["roll_no"]
+    new_branch = payload.branch.strip() if payload.branch is not None else student["branch"]
+    new_year = payload.year.strip() if payload.year is not None else student["year"]
+    new_division = payload.division.strip() if payload.division is not None else student["division"]
+    new_batch = payload.batch.strip() if payload.batch is not None else student.get("batch")
+
+    # If roll or class parameters changed, ensure no collision with another student
+    if (
+        new_roll != student["roll_no"]
+        or new_branch != student["branch"]
+        or new_year != student["year"]
+        or new_division != student["division"]
+    ):
+        conflict = db.fetch_one(
+            """
+            SELECT id FROM students
+            WHERE roll_no = %s AND branch ILIKE %s AND year ILIKE %s AND division ILIKE %s AND id != %s
+            """,
+            (new_roll, new_branch, new_year, new_division, student_id),
+        )
+        if conflict:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Roll number {new_roll} is already assigned in {new_branch} {new_year} Div {new_division}.",
+            )
+
+    updated = db.execute_returning(
+        """
+        UPDATE students
+        SET name = %s, roll_no = %s, branch = %s, year = %s, division = %s, batch = %s
+        WHERE id = %s
+        RETURNING id, name, roll_no, branch, year, division, batch,
+                  (face_descriptor IS NOT NULL) AS has_face_enrolled, created_at
+        """,
+        (new_name, new_roll, new_branch, new_year, new_division, new_batch, student_id),
+    )
+
+    if embedding_manager:
+        embedding_manager.cache.clear()
+        embedding_manager.matrix_cache.clear()
+        embedding_manager.roll_index.clear()
+        embedding_manager.marked_cache.clear()
+
+    return {"success": True, "student": updated}
+
+
+@app.post("/students/promote")
+async def promote_students(
+    payload: ClassPromotionRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Promote an entire class from one academic year to another (e.g., TE -> BE).
+    Preserves all existing facial embeddings (face_descriptor) intact!
+    """
+    from_year = payload.from_year.strip().upper()
+    to_year = payload.to_year.strip().upper()
+    if not from_year or not to_year:
+        raise HTTPException(status_code=400, detail="from_year and to_year are required.")
+
+    # Ensure destination academic year exists in DB
+    db.execute("INSERT INTO academic_years (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (to_year,))
+
+    conditions = ["year ILIKE %s"]
+    params = [from_year]
+
+    if payload.branch and payload.branch != "all":
+        conditions.append("branch ILIKE %s")
+        params.append(payload.branch.strip())
+    if payload.division and payload.division != "all":
+        conditions.append("division ILIKE %s")
+        params.append(payload.division.strip())
+
+    where_clause = " AND ".join(conditions)
+    count_row = db.fetch_one(f"SELECT COUNT(*) AS cnt FROM students WHERE {where_clause}", params)
+    student_count = count_row["cnt"] if count_row else 0
+
+    if student_count == 0:
+        return {
+            "success": True,
+            "promoted_count": 0,
+            "message": f"No students found in {from_year} matching the criteria.",
+        }
+
+    # Execute class promotion while preserving all biometric embeddings
+    update_query = f"UPDATE students SET year = %s WHERE {where_clause}"
+    update_params = [to_year] + params
+    db.execute(update_query, update_params)
+
+    if embedding_manager:
+        embedding_manager.cache.clear()
+        embedding_manager.matrix_cache.clear()
+        embedding_manager.roll_index.clear()
+        embedding_manager.marked_cache.clear()
+
+    return {
+        "success": True,
+        "promoted_count": student_count,
+        "from_year": from_year,
+        "to_year": to_year,
+        "message": f"Successfully promoted {student_count} student(s) from {from_year} to {to_year}. Face descriptors safely preserved.",
+    }
+
+
+@app.post("/students/bulk-roll-update")
+async def bulk_roll_update(
+    payload: BulkRollUpdateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Bulk update student roll numbers when new roll sheets are issued.
+    Preserves facial recognition data and history.
+    """
+    if not payload.updates:
+        raise HTTPException(status_code=400, detail="No roll updates provided.")
+
+    updated_count = 0
+    errors = []
+    for item in payload.updates:
+        s_id = item.student_id.strip()
+        new_roll = item.new_roll_no.strip()
+        if not s_id or not new_roll:
+            continue
+        try:
+            res = db.execute("UPDATE students SET roll_no = %s WHERE id = %s", (new_roll, s_id))
+            if res > 0:
+                updated_count += 1
+        except Exception as e:
+            errors.append(f"Student ID {s_id}: {str(e)}")
+
+    if embedding_manager:
+        embedding_manager.cache.clear()
+        embedding_manager.matrix_cache.clear()
+        embedding_manager.roll_index.clear()
+        embedding_manager.marked_cache.clear()
+
+    return {
+        "success": True,
+        "updated_count": updated_count,
+        "errors": errors if errors else None,
+        "message": f"Successfully updated roll numbers for {updated_count} student(s).",
+    }
+
+
+@app.get("/subjects")
+async def list_subjects(
+    year: Optional[str] = None,
+    branch: Optional[str] = None,
+    semester: Optional[str] = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """List subjects with curriculum category tagging, ensuring BE Semester 8 subjects exist."""
+    ensure_default_metadata_and_be_subjects(db)
+    conditions = []
+    params = []
+    if year and year != "all":
+        conditions.append("year ILIKE %s")
+        params.append(year)
+    if branch and branch != "all":
+        conditions.append("branch ILIKE %s")
+        params.append(branch)
+    if semester and semester != "all":
+        conditions.append("semester ILIKE %s")
+        params.append(semester)
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    query = f"SELECT * FROM subjects {where_clause} ORDER BY year, semester, code"
+    subjects = db.fetch_all(query, params if params else None)
+    return {"total_count": len(subjects), "subjects": subjects}
+
+
+@app.post("/subjects")
+async def upsert_subject(
+    payload: SubjectCreate,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Add or update an academic subject."""
+    code = payload.code.strip().upper()
+    name = payload.name.strip()
+    branch = payload.branch.strip() if payload.branch else "COMPS"
+    year = payload.year.strip() if payload.year else "BE"
+    semester = payload.semester.strip() if payload.semester else "8"
+
+    if not code or not name:
+        raise HTTPException(status_code=400, detail="Subject code and name are required.")
+
+    db.execute("INSERT INTO branches (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (branch,))
+    db.execute("INSERT INTO academic_years (name) VALUES (%s) ON CONFLICT (name) DO NOTHING", (year,))
+
+    subject = db.execute_returning(
+        """
+        INSERT INTO subjects (code, name, branch, year, semester)
+        VALUES (%s, %s, %s, %s, %s)
+        ON CONFLICT (code) DO UPDATE
+        SET name = EXCLUDED.name, branch = EXCLUDED.branch, year = EXCLUDED.year, semester = EXCLUDED.semester
+        RETURNING code, name, branch, year, semester
+        """,
+        (code, name, branch, year, semester),
+    )
+    return {"success": True, "subject": subject}
+
+
+@app.delete("/subjects/{subject_code}")
+async def delete_subject(
+    subject_code: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Delete a subject from the curriculum."""
+    code = subject_code.strip().upper()
+    existing = db.fetch_one("SELECT code, name FROM subjects WHERE code = %s", (code,))
+    if not existing:
+        raise HTTPException(status_code=404, detail="Subject not found.")
+
+    db.execute("DELETE FROM subjects WHERE code = %s", (code,))
+    return {"success": True, "message": f"Subject {code} ({existing['name']}) deleted successfully."}
 
 
 

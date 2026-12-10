@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { apiFetch, authApi, getStoredUser } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, LogOut, User, Camera, History, Users, CheckCircle, Activity, ChevronRight } from "lucide-react";
+import { Loader2, LogOut, User, Camera, History, Users, CheckCircle, Activity, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 
@@ -114,10 +114,10 @@ const TeacherDashboard = () => {
             className="h-24 flex-col gap-1.5 border border-border bg-card/60 hover:bg-accent rounded-xl p-2"
             onClick={() => navigate("/teacher/students")}
           >
-            <Users className="w-6 h-6 text-primary" />
+            <SlidersHorizontal className="w-6 h-6 text-primary" />
             <div className="text-center">
-              <div className="font-semibold text-xs leading-tight">Class Directory</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">Manage Faces</div>
+              <div className="font-semibold text-xs leading-tight">Management</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">Students & Promotion</div>
             </div>
           </Button>
 

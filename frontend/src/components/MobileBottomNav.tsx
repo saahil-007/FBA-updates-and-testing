@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { Home, Users, Clock, PlusCircle } from "lucide-react";
+import { Home, SlidersHorizontal, Clock, PlusCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -23,8 +23,8 @@ const navItems: NavItem[] = [
     activePaths: ["/teacher/new-attendance"]
   },
   {
-    icon: Users,
-    label: "Students",
+    icon: SlidersHorizontal,
+    label: "Manage",
     path: "/teacher/students",
     activePaths: ["/teacher/students"]
   },
