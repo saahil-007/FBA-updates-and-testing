@@ -219,7 +219,13 @@ def perform_db_cleanup_and_dedup(database: Database):
                 except Exception as drop_err:
                     logger.warning(f"Failed to drop table {tname}: {drop_err}")
 
-        logger.info("Database cleanup and deduplication completed successfully. Historic records cleared; necessary data and face embeddings kept safe.")
+        # Unify branch COMPUTER into COMPS to eliminate duplication
+        database.execute("UPDATE students SET branch = 'COMPS' WHERE branch ILIKE 'COMPUTER';")
+        database.execute("UPDATE subjects SET branch = 'COMPS' WHERE branch ILIKE 'COMPUTER';")
+        database.execute("INSERT INTO branches (name) VALUES ('COMPS') ON CONFLICT (name) DO NOTHING;")
+        database.execute("DELETE FROM branches WHERE name ILIKE 'COMPUTER';")
+
+        logger.info("Database cleanup and deduplication completed successfully. Branch COMPUTER unified to COMPS; historic records cleared; necessary data and face embeddings kept safe.")
     except Exception as e:
         logger.warning(f"Database cleanup encountered non-fatal error: {e}")
 

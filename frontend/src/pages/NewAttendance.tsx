@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch, authApi, getStoredUser } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -66,6 +66,22 @@ const NewAttendance = () => {
     checkUser();
     fetchData();
   }, []);
+
+  // Filter subjects based on selected year
+  const filteredSubjects = useMemo(() => {
+    if (!formData.year) return subjects;
+    return subjects.filter(s => !s.year || s.year.toUpperCase() === formData.year.toUpperCase());
+  }, [subjects, formData.year]);
+
+  // Reset subject if it doesn't match selected year
+  useEffect(() => {
+    if (formData.year && formData.subject) {
+      const match = filteredSubjects.some(s => s.code === formData.subject);
+      if (!match) {
+        setFormData(prev => ({ ...prev, subject: "" }));
+      }
+    }
+  }, [formData.year, filteredSubjects]);
 
   // Update duration based on subject code (2 hours for CSL core labs and CSDL elective labs)
   useEffect(() => {
@@ -403,18 +419,25 @@ const NewAttendance = () => {
             <CardContent className="p-4 space-y-4">
               {/* Subject */}
               <div className="space-y-1.5">
-                <Label className="text-xs">Subject</Label>
-                <Select onValueChange={(v) => setFormData({...formData, subject: v})}>
+                <Label className="text-xs">Subject {formData.year ? `(for ${formData.year})` : ""}</Label>
+                <Select 
+                  value={formData.subject} 
+                  onValueChange={(v) => setFormData({...formData, subject: v})}
+                >
                   <SelectTrigger className="h-11 bg-background border-border text-sm">
-                    <SelectValue placeholder="Select Subject" />
+                    <SelectValue placeholder={formData.year ? "Select Subject" : "Select Year first"} />
                   </SelectTrigger>
                   <SelectContent className="max-h-[300px]">
-                    {subjects.map(s => (
-                      <SelectItem key={s.code} value={s.code} className="text-sm">
-                        <span className="font-medium">{s.code}</span>
-                        <span className="text-muted-foreground ml-2">{s.name}</span>
-                      </SelectItem>
-                    ))}
+                    {filteredSubjects.length === 0 ? (
+                      <div className="p-3 text-xs text-muted-foreground text-center">No subjects found for this year</div>
+                    ) : (
+                      filteredSubjects.map(s => (
+                        <SelectItem key={s.code} value={s.code} className="text-sm">
+                          <span className="font-medium">{s.code}</span>
+                          <span className="text-muted-foreground ml-2">{s.name}</span>
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>
