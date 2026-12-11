@@ -6,6 +6,7 @@ psycopg[binary,pool]
 PyJWT
 python-dotenv
 huggingface_hub<0.26.0
+spaces
 requests
 pillow
 opencv-python-headless

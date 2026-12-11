@@ -6,7 +6,13 @@ function unchanged at the root URL with 16 GB of RAM.
 """
 import os
 import gradio as gr
+import spaces
 from main import app as fastapi_app
+
+# Dummy decorated function to satisfy ZeroGPU requirement in Gradio spaces
+@spaces.GPU
+def dummy_gpu_fn():
+    pass
 
 # Create a lightweight status dashboard on /status for Hugging Face Spaces healthcheck
 with gr.Blocks(title="FBA Biometric Engine") as demo:
