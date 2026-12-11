@@ -1,0 +1,38 @@
+name: Sync Backend to Hugging Face Spaces
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/sync_to_hf.yml'
+  workflow_dispatch:
+
+jobs:
+  sync-to-hub:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push backend subtree to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_REPO: ${{ secrets.HF_SPACE_REPO || 'saahil-007/fba-backend' }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "ERROR: HF_TOKEN secret is not set in GitHub repository secrets."
+            echo "Please add HF_TOKEN in GitHub: Settings -> Secrets and variables -> Actions"
+            exit 1
+          fi
+
+          git config --global user.email "bot@github.com"
+          git config --global user.name "GitHub Actions"
+
+          # Extract the backend/ subfolder so app.py, main.py, and requirements.txt are at the root of the Space
+          git subtree split --prefix backend -b hf-sync
+
+          # Push to the Hugging Face Space
+          git push "https://saahil-007:$HF_TOKEN@huggingface.co/spaces/$HF_SPACE_REPO" hf-sync:main --force
