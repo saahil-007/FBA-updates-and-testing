@@ -1,12 +1,11 @@
-gradio
+gradio>=4.44.0
 fastapi
 uvicorn
 gunicorn
-# Force redeploy trigger
 psycopg[binary,pool]
 PyJWT
 python-dotenv
-huggingface_hub
+huggingface_hub<0.26.0
 requests
 pillow
 opencv-python-headless
