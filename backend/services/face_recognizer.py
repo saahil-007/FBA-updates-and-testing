@@ -14,7 +14,7 @@ def _resolve_onnx_threads() -> int:
             return max(1, int(env_val))
         except ValueError:
             pass
-    return 1
+    return min(2, os.cpu_count() or 1)
 
 
 # Standard 5-point InsightFace alignment template for 112x112

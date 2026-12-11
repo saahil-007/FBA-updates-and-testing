@@ -14,7 +14,7 @@ def _resolve_onnx_threads() -> int:
             return max(1, int(env_val))
         except ValueError:
             pass
-    return 1
+    return min(2, os.cpu_count() or 1)
 
 
 class FaceDetector:
@@ -37,9 +37,10 @@ class FaceDetector:
         self.session = ort.InferenceSession(model_path, sess_options, providers=providers)
         self.input_name = self.session.get_inputs()[0].name
         self.strides = [8, 16, 32]
-        self._anchor_cache = {}
-        # Precompute anchor grid only for 320x320 live stream to conserve memory
-        self._anchor_cache[320] = self._generate_anchor_centers((320, 320))
+        self._anchor_cache = {
+            320: self._generate_anchor_centers((320, 320)),
+            512: self._generate_anchor_centers((512, 512)),
+        }
 
         self.target_size = (320, 320)
         self.anchor_centers = self._anchor_cache[320]
@@ -57,6 +58,12 @@ class FaceDetector:
     def _get_anchors(self, input_size: int):
         anchors = self._anchor_cache.get(input_size)
         if anchors is None:
+            if len(self._anchor_cache) >= 4:
+                # Evict oldest non-default entry to keep memory bounded
+                for key in list(self._anchor_cache.keys()):
+                    if key not in (320, 512):
+                        self._anchor_cache.pop(key, None)
+                        break
             anchors = self._generate_anchor_centers((input_size, input_size))
             self._anchor_cache[input_size] = anchors
         return anchors
@@ -123,12 +130,9 @@ class FaceDetector:
             y2 = (anchors[:, 1] + bboxes[:, 3]) / det_scale
 
             if idx < len(kpss_list):
-                pos_kpss = kpss_list[idx][pos_inds] * stride
-                pos_kpss_decoded = np.empty_like(pos_kpss)
-                for i in range(5):
-                    pos_kpss_decoded[:, i * 2] = (anchors[:, 0] + pos_kpss[:, i * 2]) / det_scale
-                    pos_kpss_decoded[:, i * 2 + 1] = (anchors[:, 1] + pos_kpss[:, i * 2 + 1]) / det_scale
-                kpss_all.append(pos_kpss_decoded)
+                pos_kpss = (kpss_list[idx][pos_inds] * stride).reshape(-1, 5, 2)
+                pos_kpss_decoded = (anchors[:, None, :] + pos_kpss) / det_scale
+                kpss_all.append(pos_kpss_decoded.reshape(-1, 10))
 
             proposals.append(np.stack([x1, y1, x2, y2], axis=-1))
             scores_all.append(pos_scores)
@@ -148,24 +152,21 @@ class FaceDetector:
         scores_all = np.concatenate(scores_all, axis=0)
 
         nms_proposals = proposals.copy()
-        nms_proposals[:, 2] = nms_proposals[:, 2] - nms_proposals[:, 0]
-        nms_proposals[:, 3] = nms_proposals[:, 3] - nms_proposals[:, 1]
+        nms_proposals[:, 2] -= nms_proposals[:, 0]
+        nms_proposals[:, 3] -= nms_proposals[:, 1]
 
         indices = cv2.dnn.NMSBoxes(nms_proposals.tolist(), scores_all.tolist(), threshold, 0.4)
         if len(indices) == 0:
             return [], []
 
-        if isinstance(indices, np.ndarray):
-            indices = indices.flatten()
-
-        # Sort kept indices by score descending before capping to max_num
-        indices = sorted(indices, key=lambda idx: float(scores_all[idx]), reverse=True)[:max_num]
+        indices = np.asarray(indices, dtype=np.int64).reshape(-1)
+        order = np.argsort(scores_all[indices])[::-1][:max_num]
+        indices = indices[order]
 
         final_boxes = proposals[indices].tolist()
         final_kpss = []
         if kpss_all:
             kpss_cat = np.concatenate(kpss_all, axis=0)
-            for idx in indices:
-                final_kpss.append(kpss_cat[idx].reshape(5, 2).tolist())
+            final_kpss = kpss_cat[indices].reshape(-1, 5, 2).tolist()
 
         return final_boxes, final_kpss

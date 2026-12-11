@@ -181,6 +181,176 @@ export function shouldDispatchFrame({
   return { shouldSend: true, reason: 'ready' };
 }
 
+export type TeacherScanPreset = 'sweep' | 'deep' | 'single';
+
+export interface ScanPresetConfig {
+  preset: TeacherScanPreset;
+  label: string;
+  maxDim: number;
+  quality: number;
+  minIntervalMs: number;
+  heartbeatIntervalMs: number;
+  minSharpness: number;
+  minMotion: number;
+  backendMode: 'sweep' | 'deep' | 'standard';
+}
+
+export function getScanPresetConfig(preset: TeacherScanPreset): ScanPresetConfig {
+  if (preset === 'deep') {
+    return {
+      preset: 'deep',
+      label: 'Deep Room',
+      maxDim: 1152,
+      quality: 0.82,
+      minIntervalMs: 80,
+      heartbeatIntervalMs: 480,
+      minSharpness: 18,
+      minMotion: 1.2,
+      backendMode: 'deep',
+    };
+  }
+  if (preset === 'single') {
+    return {
+      preset: 'single',
+      label: 'Close-Up',
+      maxDim: 480,
+      quality: 0.82,
+      minIntervalMs: 140,
+      heartbeatIntervalMs: 850,
+      minSharpness: 14,
+      minMotion: 1.8,
+      backendMode: 'standard',
+    };
+  }
+  return {
+    preset: 'sweep',
+    label: 'Class Pan',
+    maxDim: 960,
+    quality: 0.8,
+    minIntervalMs: 55,
+    heartbeatIntervalMs: 420,
+    minSharpness: 16,
+    minMotion: 1.2,
+    backendMode: 'sweep',
+  };
+}
+
+export interface BboxProjectionInput {
+  normBbox: [number, number, number, number];
+  videoWidth: number;
+  videoHeight: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  mirrorX?: boolean;
+}
+
+export interface ProjectedBbox {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
+  height: number;
+}
+
+export function projectNormalizedBboxToViewport({
+  normBbox,
+  videoWidth,
+  videoHeight,
+  viewportWidth,
+  viewportHeight,
+  mirrorX = false,
+}: BboxProjectionInput): ProjectedBbox {
+  const [nx1, ny1, nx2, ny2] = normBbox;
+  if (
+    videoWidth <= 0 ||
+    videoHeight <= 0 ||
+    viewportWidth <= 0 ||
+    viewportHeight <= 0
+  ) {
+    const x1 = nx1 * viewportWidth;
+    const x2 = nx2 * viewportWidth;
+    const y1 = ny1 * viewportHeight;
+    const y2 = ny2 * viewportHeight;
+    return {
+      x1,
+      y1,
+      x2,
+      y2,
+      width: Math.max(0, x2 - x1),
+      height: Math.max(0, y2 - y1),
+    };
+  }
+
+  // Matches CSS `object-cover` scaling and centering
+  const scale = Math.max(viewportWidth / videoWidth, viewportHeight / videoHeight);
+  const renderedWidth = videoWidth * scale;
+  const renderedHeight = videoHeight * scale;
+  const offsetX = (renderedWidth - viewportWidth) / 2;
+  const offsetY = (renderedHeight - viewportHeight) / 2;
+
+  let x1 = nx1 * renderedWidth - offsetX;
+  let x2 = nx2 * renderedWidth - offsetX;
+  const y1 = ny1 * renderedHeight - offsetY;
+  const y2 = ny2 * renderedHeight - offsetY;
+
+  if (mirrorX) {
+    const flippedX1 = viewportWidth - x2;
+    const flippedX2 = viewportWidth - x1;
+    x1 = flippedX1;
+    x2 = flippedX2;
+  }
+
+  return {
+    x1,
+    y1,
+    x2,
+    y2,
+    width: Math.max(0, x2 - x1),
+    height: Math.max(0, y2 - y1),
+  };
+}
+
+export interface ProbedFrameMetrics {
+  thumbGray: Uint8Array;
+  meanLuma: number;
+  laplacianVar: number;
+  motionScore: number;
+}
+
+export function probeVideoFrameMetrics(
+  video: HTMLVideoElement,
+  thumbCanvas: HTMLCanvasElement,
+  prevGray: Uint8Array | null
+): ProbedFrameMetrics | null {
+  if (!video || video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+    return null;
+  }
+
+  if (thumbCanvas.width !== THUMB_WIDTH) thumbCanvas.width = THUMB_WIDTH;
+  if (thumbCanvas.height !== THUMB_HEIGHT) thumbCanvas.height = THUMB_HEIGHT;
+
+  const thumbCtx = thumbCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
+  const thumbGray = new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT);
+  let meanLuma = 128;
+  let laplacianVar = 100;
+  let motionScore = 255;
+
+  if (thumbCtx) {
+    thumbCtx.drawImage(video, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+    const rgba = thumbCtx.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT).data;
+    for (let i = 0, p = 0; i < thumbGray.length; i += 1, p += 4) {
+      thumbGray[i] = Math.round(0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]);
+    }
+    const metrics = estimateImageSharpness(thumbGray, THUMB_WIDTH, THUMB_HEIGHT);
+    meanLuma = metrics.meanLuma;
+    laplacianVar = metrics.laplacianVar;
+    motionScore = computeFrameMotionScore(prevGray, thumbGray);
+  }
+
+  return { thumbGray, meanLuma, laplacianVar, motionScore };
+}
+
 function canvasToEncodedBlob(
   canvas: HTMLCanvasElement,
   quality = 0.82
@@ -206,13 +376,11 @@ function canvasToEncodedBlob(
   });
 }
 
-export async function captureVideoFrameBlob(
+export async function encodeVideoFrameBlob(
   video: HTMLVideoElement,
   workCanvas: HTMLCanvasElement,
-  thumbCanvas: HTMLCanvasElement,
-  prevGray: Uint8Array | null,
   options?: { maxDim?: number; quality?: number }
-): Promise<CapturedFramePayload | null> {
+): Promise<{ blob: Blob; width: number; height: number } | null> {
   if (!video || video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
     return null;
   }
@@ -231,37 +399,32 @@ export async function captureVideoFrameBlob(
   if (!ctx) return null;
   ctx.drawImage(video, 0, 0, width, height);
 
-  if (thumbCanvas.width !== THUMB_WIDTH) thumbCanvas.width = THUMB_WIDTH;
-  if (thumbCanvas.height !== THUMB_HEIGHT) thumbCanvas.height = THUMB_HEIGHT;
-
-  const thumbCtx = thumbCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
-  const thumbGray = new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT);
-  let meanLuma = 128;
-  let laplacianVar = 100;
-  let motionScore = 255;
-
-  if (thumbCtx) {
-    thumbCtx.drawImage(workCanvas, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
-    const rgba = thumbCtx.getImageData(0, 0, THUMB_WIDTH, THUMB_HEIGHT).data;
-    for (let i = 0, p = 0; i < thumbGray.length; i += 1, p += 4) {
-      thumbGray[i] = Math.round(0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]);
-    }
-    const metrics = estimateImageSharpness(thumbGray, THUMB_WIDTH, THUMB_HEIGHT);
-    meanLuma = metrics.meanLuma;
-    laplacianVar = metrics.laplacianVar;
-    motionScore = computeFrameMotionScore(prevGray, thumbGray);
-  }
-
   const blob = await canvasToEncodedBlob(workCanvas, quality);
   if (!blob) return null;
 
+  return { blob, width, height };
+}
+
+export async function captureVideoFrameBlob(
+  video: HTMLVideoElement,
+  workCanvas: HTMLCanvasElement,
+  thumbCanvas: HTMLCanvasElement,
+  prevGray: Uint8Array | null,
+  options?: { maxDim?: number; quality?: number }
+): Promise<CapturedFramePayload | null> {
+  const probed = probeVideoFrameMetrics(video, thumbCanvas, prevGray);
+  if (!probed) return null;
+
+  const encoded = await encodeVideoFrameBlob(video, workCanvas, options);
+  if (!encoded) return null;
+
   return {
-    blob,
-    width,
-    height,
-    thumbGray,
-    meanLuma,
-    laplacianVar,
-    motionScore,
+    blob: encoded.blob,
+    width: encoded.width,
+    height: encoded.height,
+    thumbGray: probed.thumbGray,
+    meanLuma: probed.meanLuma,
+    laplacianVar: probed.laplacianVar,
+    motionScore: probed.motionScore,
   };
 }

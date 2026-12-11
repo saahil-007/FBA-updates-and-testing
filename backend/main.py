@@ -34,6 +34,7 @@ from services.face_recognizer import FaceRecognizer
 from services.embeddings_updation import EmbeddingManager
 from services.geofencing import geofencing_service
 from services.liveness_detector import liveness_detector, LivenessChallenge, AntiSpoofDetector
+from services.stream_tracker import StreamFaceTracker, extract_fast_patch, resolve_teacher_scan_profile
 
 # Production Logging Configuration
 logging.basicConfig(
@@ -51,6 +52,7 @@ load_dotenv()
 detector = None
 recognizer = None
 embedding_manager = None
+stream_tracker = StreamFaceTracker()
 init_error = None
 init_status = "pending"
 
@@ -539,15 +541,34 @@ def _persist_teacher_marks_sync(session_id: str, student_ids: List[str]):
             logger.error(f"Background DB mark failed for student {sid}: {e}")
 
 
-def _process_teacher_frame_sync(contents: bytes, session_id: str) -> Dict[str, Any]:
+def _process_teacher_frame_sync(
+    contents: bytes,
+    session_id: str,
+    scan_mode: Optional[str] = None,
+) -> Dict[str, Any]:
     t0 = time.perf_counter()
     img = _decode_image_bytes(contents)
     if img is None:
         return {"error": "Invalid image data", "status_code": 400}
 
     img_h, img_w = img.shape[:2]
-    bboxes, kpss = detector.detect(img, max_num=25, allow_low_thresh_fallback=False)
+    det_input_size, det_max_num = resolve_teacher_scan_profile(scan_mode, img_w, img_h)
+    raw_bboxes, raw_kpss = detector.detect(
+        img,
+        max_num=det_max_num,
+        input_size=det_input_size,
+        allow_low_thresh_fallback=False,
+    )
     known_embeddings = embedding_manager.get_session_embeddings(session_id) or {}
+
+    # Filter out microscopic false positives (< 14px) that cannot yield valid ArcFace features
+    bboxes = []
+    kpss = []
+    for idx, bbox in enumerate(raw_bboxes):
+        if (bbox[2] - bbox[0]) >= 14 and (bbox[3] - bbox[1]) >= 14:
+            bboxes.append(bbox)
+            if raw_kpss and idx < len(raw_kpss):
+                kpss.append(raw_kpss[idx])
 
     if not bboxes:
         return {
@@ -559,20 +580,25 @@ def _process_teacher_frame_sync(contents: bytes, session_id: str) -> Dict[str, A
             "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
         }
 
-    input_embeddings = recognizer.get_embeddings(img, bboxes, kpss, use_tta=False)
-    if not input_embeddings or len(input_embeddings) != len(bboxes):
-        return {"error": "Face embedding extraction failed", "status_code": 500}
+    norm_bboxes: List[List[float]] = []
+    patches: List[Optional[np.ndarray]] = []
+    for bbox in bboxes:
+        x1, y1, x2, y2 = bbox[:4]
+        norm_bboxes.append([
+            max(0.0, float(x1) / img_w),
+            max(0.0, float(y1) / img_h),
+            min(1.0, float(x2) / img_w),
+            min(1.0, float(y2) / img_h),
+        ])
+        patches.append(extract_fast_patch(img, bbox))
 
     matrix_entry = embedding_manager.get_session_matrix(session_id)
-    detections = []
-    newly_matched_ids: List[str] = []
-
     if not known_embeddings or not matrix_entry or matrix_entry[1].size == 0:
-        for bbox in bboxes:
-            x1, y1, x2, y2 = bbox[:4]
+        detections = []
+        for idx, bbox in enumerate(bboxes):
             detections.append({
                 "bbox": bbox if isinstance(bbox, list) else bbox.tolist(),
-                "normalized_bbox": [max(0.0, x1 / img_w), max(0.0, y1 / img_h), min(1.0, x2 / img_w), min(1.0, y2 / img_h)],
+                "normalized_bbox": norm_bboxes[idx],
                 "match": None,
             })
         return {
@@ -584,49 +610,80 @@ def _process_teacher_frame_sync(contents: bytes, session_id: str) -> Dict[str, A
             "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
         }
 
-    known_ids, known_matrix = matrix_entry
-    feats = np.asarray(input_embeddings, dtype=np.float32)
-    norms = np.linalg.norm(feats, axis=1, keepdims=True)
-    valid_mask = (norms[:, 0] > 0)
-    feats_normed = np.divide(feats, np.maximum(norms, 1e-12))
+    # Fast-path: reuse recent tracks for faces ALREADY marked in this session so continuous panning
+    # does not re-run heavy ResNet50 ArcFace on the same student across consecutive frames.
+    tracked_matches = stream_tracker.match_tracked(
+        session_id=session_id,
+        norm_bboxes=norm_bboxes,
+        patches=patches,
+        is_marked_fn=lambda sid: embedding_manager.is_marked(session_id, sid),
+    )
 
-    # Single matrix multiply across all detected faces x all enrolled students
-    sim_matrix = feats_normed @ known_matrix.T
+    untracked_indices = [i for i, m in enumerate(tracked_matches) if m is None]
+    untracked_bboxes = [bboxes[i] for i in untracked_indices]
+    untracked_kpss = [kpss[i] for i in untracked_indices] if len(kpss) == len(bboxes) else None
 
+    untracked_matches: Dict[int, Optional[Dict[str, Any]]] = {}
+    newly_matched_ids: List[str] = []
     seen_new = set()
-    for i, bbox in enumerate(bboxes):
-        best_match = None
-        if valid_mask[i] and sim_matrix.shape[1] > 0:
-            row_sims = sim_matrix[i]
-            best_idx = int(np.argmax(row_sims))
-            max_sim = float(row_sims[best_idx])
-            if max_sim > RECOGNITION_THRESHOLD:
-                best_id = known_ids[best_idx]
-                student_data = known_embeddings[best_id]
-                if embedding_manager.is_marked(session_id, best_id):
-                    mark_status = "already_marked"
-                else:
-                    mark_status = "marked_now"
-                    if best_id not in seen_new:
-                        seen_new.add(best_id)
-                        newly_matched_ids.append(best_id)
-                best_match = {
-                    "id": best_id,
-                    "name": student_data["name"],
-                    "roll_no": student_data.get("roll_no", "N/A"),
-                    "confidence": round(max_sim * 100, 2),
-                    "status": mark_status,
-                }
+    track_updates: List[Any] = []
 
-        x1, y1, x2, y2 = bbox[:4]
-        detections.append({
-            "bbox": bbox if isinstance(bbox, list) else bbox.tolist(),
-            "normalized_bbox": [max(0.0, x1 / img_w), max(0.0, y1 / img_h), min(1.0, x2 / img_w), min(1.0, y2 / img_h)],
-            "match": best_match,
-        })
+    if untracked_bboxes:
+        input_embeddings = recognizer.get_embeddings(
+            img, untracked_bboxes, untracked_kpss, use_tta=False
+        )
+        if not input_embeddings or len(input_embeddings) != len(untracked_bboxes):
+            return {"error": "Face embedding extraction failed", "status_code": 500}
+
+        known_ids, known_matrix = matrix_entry
+        feats = np.asarray(input_embeddings, dtype=np.float32)
+        norms = np.linalg.norm(feats, axis=1, keepdims=True)
+        valid_mask = norms[:, 0] > 0
+        feats_normed = np.divide(feats, np.maximum(norms, 1e-12))
+
+        # Single matrix multiply across untracked faces x all enrolled students
+        sim_matrix = feats_normed @ known_matrix.T
+
+        for local_i, orig_idx in enumerate(untracked_indices):
+            best_match = None
+            if valid_mask[local_i] and sim_matrix.shape[1] > 0:
+                row_sims = sim_matrix[local_i]
+                best_idx = int(np.argmax(row_sims))
+                max_sim = float(row_sims[best_idx])
+                if max_sim > RECOGNITION_THRESHOLD:
+                    best_id = known_ids[best_idx]
+                    student_data = known_embeddings[best_id]
+                    if embedding_manager.is_marked(session_id, best_id):
+                        mark_status = "already_marked"
+                    else:
+                        mark_status = "marked_now"
+                        if best_id not in seen_new:
+                            seen_new.add(best_id)
+                            newly_matched_ids.append(best_id)
+                    best_match = {
+                        "id": best_id,
+                        "name": student_data["name"],
+                        "roll_no": student_data.get("roll_no", "N/A"),
+                        "confidence": round(max_sim * 100, 2),
+                        "status": mark_status,
+                    }
+                    track_updates.append((norm_bboxes[orig_idx], patches[orig_idx], best_match))
+            untracked_matches[orig_idx] = best_match
 
     for sid in newly_matched_ids:
         embedding_manager.mark_cached(session_id, sid)
+
+    if track_updates:
+        stream_tracker.update_tracks(session_id, track_updates)
+
+    detections = []
+    for idx, bbox in enumerate(bboxes):
+        match = tracked_matches[idx] if tracked_matches[idx] is not None else untracked_matches.get(idx)
+        detections.append({
+            "bbox": bbox if isinstance(bbox, list) else bbox.tolist(),
+            "normalized_bbox": norm_bboxes[idx],
+            "match": match,
+        })
 
     return {
         "status": "success",
@@ -634,6 +691,7 @@ def _process_teacher_frame_sync(contents: bytes, session_id: str) -> Dict[str, A
         "total_students": len(known_embeddings),
         "image_size": {"width": img_w, "height": img_h},
         "newly_matched_ids": newly_matched_ids,
+        "skipped_tracked": len(bboxes) - len(untracked_indices),
         "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
     }
 
@@ -643,6 +701,7 @@ async def recognize(
     session_id: str,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    mode: Optional[str] = None,
 ):
     if not recognizer or not detector or not embedding_manager:
         raise HTTPException(
@@ -670,7 +729,7 @@ async def recognize(
             raise HTTPException(status_code=404, detail="Session embeddings not loaded")
 
     contents = await file.read()
-    result = await asyncio.to_thread(_process_teacher_frame_sync, contents, session_id)
+    result = await asyncio.to_thread(_process_teacher_frame_sync, contents, session_id, mode)
     if result.get("error"):
         raise HTTPException(status_code=result.get("status_code", 400), detail=result["error"])
 
@@ -682,7 +741,7 @@ async def recognize(
 
 
 @app.websocket("/ws/recognize/{session_id}")
-async def ws_recognize(websocket: WebSocket, session_id: str):
+async def ws_recognize(websocket: WebSocket, session_id: str, mode: Optional[str] = None):
     await websocket.accept()
     if not recognizer or not detector or not embedding_manager:
         await websocket.send_json({
@@ -719,7 +778,7 @@ async def ws_recognize(websocket: WebSocket, session_id: str):
             if not frame_bytes:
                 continue
 
-            result = await asyncio.to_thread(_process_teacher_frame_sync, frame_bytes, session_id)
+            result = await asyncio.to_thread(_process_teacher_frame_sync, frame_bytes, session_id, mode)
             newly_matched_ids = result.pop("newly_matched_ids", [])
             if newly_matched_ids:
                 asyncio.create_task(asyncio.to_thread(_persist_teacher_marks_sync, session_id, newly_matched_ids))
@@ -733,6 +792,7 @@ async def ws_recognize(websocket: WebSocket, session_id: str):
 async def clear_session_cache(session_id: str):
     if embedding_manager:
         embedding_manager.clear_cache(session_id)
+    stream_tracker.clear(session_id)
     return {"status": "success"}
 
 @app.get("/sessions")
@@ -2469,6 +2529,8 @@ async def mark_attendance_manual(
         )
         if row:
             marked += 1
+            if embedding_manager:
+                embedding_manager.mark_cached(session_id, str(sid))
         else:
             already_marked += 1
 

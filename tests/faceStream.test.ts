@@ -5,6 +5,8 @@ import {
   computeFrameMotionScore,
   computeScaledUploadSize,
   estimateImageSharpness,
+  getScanPresetConfig,
+  projectNormalizedBboxToViewport,
   shouldDispatchFrame,
 } from '../frontend/src/lib/faceStream.ts';
 
@@ -110,4 +112,43 @@ test('shouldDispatchFrame gates dark, rate-limited, blurry, and static scenes wi
     }).shouldSend,
     true
   );
+});
+
+test('getScanPresetConfig provides faster sweep defaults and deep room high-res settings', () => {
+  const sweep = getScanPresetConfig('sweep');
+  const deep = getScanPresetConfig('deep');
+  const single = getScanPresetConfig('single');
+
+  assert.equal(sweep.maxDim, 960);
+  assert.equal(sweep.backendMode, 'sweep');
+  assert.ok(sweep.minIntervalMs < single.minIntervalMs);
+  assert.ok(deep.maxDim > sweep.maxDim);
+  assert.equal(single.backendMode, 'standard');
+});
+
+test('projectNormalizedBboxToViewport compensates for CSS object-cover crop and mirroring', () => {
+  // 16:9 video (1280x720) inside a square 400x400 viewport -> scale = 400/720, renderedW = 711.11, offsetX = 155.55
+  const proj = projectNormalizedBboxToViewport({
+    normBbox: [0.5, 0.25, 0.75, 0.75],
+    videoWidth: 1280,
+    videoHeight: 720,
+    viewportWidth: 400,
+    viewportHeight: 400,
+    mirrorX: false,
+  });
+
+  assert.equal(Math.round(proj.y1), 100);
+  assert.equal(Math.round(proj.y2), 300);
+  assert.equal(Math.round(proj.x1), 200); // center x=0.5 maps to center 200px
+
+  const mirrored = projectNormalizedBboxToViewport({
+    normBbox: [0.25, 0.25, 0.5, 0.5],
+    videoWidth: 400,
+    videoHeight: 400,
+    viewportWidth: 400,
+    viewportHeight: 400,
+    mirrorX: true,
+  });
+  assert.equal(mirrored.x1, 200);
+  assert.equal(mirrored.x2, 300);
 });

@@ -289,10 +289,6 @@ const AttendanceSession = () => {
     }
   };
 
-  const openInNewTab = (path: string) => {
-    window.open(path, '_blank');
-  };
-
   const handleExport = async (format: 'csv' | 'pdf') => {
     try {
       setExporting(format);
@@ -670,7 +666,7 @@ const AttendanceSession = () => {
                         <Button 
                           variant="default"
                           className="w-full h-20 flex-col gap-1"
-                          onClick={() => openInNewTab(`/student-capture/${sessionId}`)}
+                          onClick={() => navigate(`/student-capture/${sessionId}`)}
                         >
                           <Camera className="w-6 h-6" />
                           <span className="text-xs">Student Capture Link</span>
@@ -693,10 +689,10 @@ const AttendanceSession = () => {
                         <Button 
                           variant="default"
                           className="w-full h-20 flex-col gap-1"
-                          onClick={() => openInNewTab(`/student/camera/${sessionId}`)}
+                          onClick={() => navigate(`/student/camera/${sessionId}`)}
                         >
                           <Camera className="w-6 h-6" />
-                          <span className="text-xs">Open Camera</span>
+                          <span className="text-xs">Open Class Scanner</span>
                         </Button>
                         <Button 
                             variant="secondary"
@@ -712,7 +708,7 @@ const AttendanceSession = () => {
                           <Button 
                             variant="outline"
                             className="w-full h-20 flex-col gap-1"
-                            onClick={() => openInNewTab(`/student/view/${sessionId}`)}
+                            onClick={() => navigate(`/student/view/${sessionId}`)}
                           >
                             <Users className="w-6 h-6" />
                             <span className="text-xs">View List</span>
