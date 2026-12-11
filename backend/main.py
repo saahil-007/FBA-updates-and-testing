@@ -73,7 +73,26 @@ ANTISPOOF_REPO = clean_env("ANTISPOOF_REPO", "garciafido/minifasnet-v2-anti-spoo
 ANTISPOOF_MODEL_FILE = clean_env("ANTISPOOF_MODEL_FILE", "minifasnet_v2.onnx")
 ANTISPOOF_THRESHOLD = float(os.environ.get("ANTISPOOF_THRESHOLD", "0.50"))
 RECOGNITION_THRESHOLD = float(os.environ.get("RECOGNITION_THRESHOLD", "0.45"))
-MAX_DET_INPUT_SIZE = int(clean_env("MAX_DET_INPUT_SIZE", "320"))
+def _resolve_max_det_size() -> int:
+    env_val = clean_env("MAX_DET_INPUT_SIZE")
+    if env_val:
+        try:
+            return int(env_val)
+        except ValueError:
+            pass
+    # Auto-detect host RAM: Use 640 on high-RAM servers (HF Spaces 16GB) for maximum accuracy;
+    # fall back to 320 on low-memory servers (Render Free 512MB) to prevent OOM
+    try:
+        with open("/proc/meminfo", "r") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    kb = int(line.split()[1])
+                    return 640 if kb > 1200000 else 320
+    except Exception:
+        pass
+    return 640
+
+MAX_DET_INPUT_SIZE = _resolve_max_det_size()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
