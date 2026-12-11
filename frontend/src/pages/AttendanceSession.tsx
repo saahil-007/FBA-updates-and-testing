@@ -52,8 +52,10 @@ const AttendanceSession = () => {
   useEffect(() => {
     fetchSessionDetails();
     fetchPresentStudents();
-    fetchAllStudents();
-  }, [sessionId]);
+    if (isV1 && sessionId) {
+      void fetch(`${API_URL}/load-session-embeddings/${sessionId}`, { method: "POST" }).catch(() => {});
+    }
+  }, [sessionId, isV1]);
 
   useEffect(() => {
     if (!sessionId || session?.status !== 'active') return;
@@ -93,7 +95,7 @@ const AttendanceSession = () => {
   const fetchAllStudents = async () => {
     if (!session) return;
     
-    const cacheKey = `descriptors_${session.branch}_${session.year}_${session.division}`;
+    const cacheKey = `students_${session.branch}_${session.year}_${session.division}`;
     const cachedData = localStorage.getItem(cacheKey);
     
     if (cachedData) {
@@ -102,20 +104,6 @@ const AttendanceSession = () => {
         if (Array.isArray(students) && students.length > 0) {
           setAllStudents(students);
           setCacheStatus('cached');
-          console.log(`Loaded ${students.length} students from browser cache`);
-          
-          // If in teacher mode, check if we have descriptors
-          if (isV1 && !students[0].face_descriptor) {
-            console.log("Cache missing descriptors for teacher mode, refetching...");
-            setCacheStatus('loading');
-            await fetchStudentsFromDB();
-            return;
-          }
-
-          // Only refresh in background if NOT in teacher mode (to save bandwidth/DB calls)
-          // or if user specifically requested strict cache usage, we skip it.
-          // User request: "check if they exist in cache , if not then and only then make db call"
-          // So we skip refreshStudentCache() if we found valid data.
           return; 
         }
       } catch (e) {
@@ -124,37 +112,21 @@ const AttendanceSession = () => {
       }
     }
 
-    // Fetch from DB if not in cache or cache failed
+    // Fetch lightweight student roster from DB if not in cache
     setCacheStatus('loading');
     await fetchStudentsFromDB();
   };
 
-  const refreshStudentCache = async () => {
-    // Background refresh for cache validation
-    try {
-      const res = await apiFetch(`/sessions/${sessionId}/students?include_descriptors=${isV1}`);
-      const data = res?.students;
-      if (data && data.length > 0) {
-        const cacheKey = `descriptors_${session.branch}_${session.year}_${session.division}`;
-        localStorage.setItem(cacheKey, JSON.stringify(data));
-        console.log(`Background refresh: Updated cache with ${data.length} students`);
-      }
-    } catch (e) {
-      console.error("Background cache refresh failed:", e);
-    }
-  };
-
   const fetchStudentsFromDB = async () => {
     try {
-      const res = await apiFetch(`/sessions/${sessionId}/students?include_descriptors=${isV1}`);
+      const res = await apiFetch(`/sessions/${sessionId}/students?include_descriptors=false`);
       const data = res?.students;
 
       if (data && data.length > 0) {
         setAllStudents(data);
         setCacheStatus('fresh');
-        const cacheKey = `descriptors_${session.branch}_${session.year}_${session.division}`;
+        const cacheKey = `students_${session.branch}_${session.year}_${session.division}`;
         localStorage.setItem(cacheKey, JSON.stringify(data));
-        console.log(`Fetched ${data.length} students from database and cached them`);
       } else {
         setCacheStatus('error');
       }

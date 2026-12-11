@@ -233,34 +233,8 @@ const NewAttendance = () => {
         }),
       });
 
-      // Cache face descriptors in browser for faster processing
-      try {
-        const res = await apiFetch(`/sessions/${data.id}/students?include_descriptors=true`);
-        const studentsData = (res.students || []).filter((s: any) => s.face_descriptor);
-        if (studentsData.length > 0) {
-          const cacheKey = `descriptors_${formData.branch}_${formData.year}_${formData.division}`;
-          localStorage.setItem(cacheKey, JSON.stringify(studentsData));
-          console.log(`Cached ${studentsData.length} descriptors for ${cacheKey}`);
-        }
-      } catch (cacheError) {
-        console.error("Failed to cache descriptors:", cacheError);
-      }
-
-      // Call backend to pre-load embeddings
-      try {
-        const beResponse = await fetch(`${API_URL}/load-session-embeddings/${data.id}`, { method: 'POST' });
-        if (beResponse.status === 503) {
-          const errorData = await beResponse.json();
-          const detail = errorData.detail;
-          if (typeof detail === 'object') {
-            toast.warning(`Backend is still starting: ${detail.init_status}. Please wait a minute before starting the camera.`);
-          } else {
-            toast.warning("Backend is still initializing. Please wait a minute.");
-          }
-        }
-      } catch (beError) {
-        console.error("Backend pre-load failed:", beError);
-      }
+      // Pre-warm backend RAM embedding cache in background without blocking modal transition
+      void fetch(`${API_URL}/load-session-embeddings/${data.id}`, { method: 'POST' }).catch(() => {});
 
       toast.success("Session created successfully");
       setCreatedSessionId(data.id);

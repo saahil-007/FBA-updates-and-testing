@@ -40,6 +40,8 @@ class FaceDetector:
         self._anchor_cache = {
             320: self._generate_anchor_centers((320, 320)),
             416: self._generate_anchor_centers((416, 416)),
+            512: self._generate_anchor_centers((512, 512)),
+            640: self._generate_anchor_centers((640, 640)),
         }
 
         self.target_size = (320, 320)
@@ -58,12 +60,6 @@ class FaceDetector:
     def _get_anchors(self, input_size: int):
         anchors = self._anchor_cache.get(input_size)
         if anchors is None:
-            if len(self._anchor_cache) >= 4:
-                # Evict oldest non-default entry to keep memory bounded
-                for key in list(self._anchor_cache.keys()):
-                    if key not in (320, 416):
-                        self._anchor_cache.pop(key, None)
-                        break
             anchors = self._generate_anchor_centers((input_size, input_size))
             self._anchor_cache[input_size] = anchors
         return anchors

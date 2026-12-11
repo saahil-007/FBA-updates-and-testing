@@ -56,8 +56,8 @@ const CameraRecognition = () => {
   const [recentMarked, setRecentMarked] = useState<MarkedStudentItem[]>([]);
   const [isCameraReady, setIsCameraReady] = useState(false);
   const [detections, setDetections] = useState<any[]>([]);
-  const [isCameraActive, setIsCameraActive] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [isCameraActive, setIsCameraActive] = useState(true);
+  const [isProcessing, setIsProcessing] = useState(true);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
   const [scanPreset, setScanPreset] = useState<TeacherScanPreset>("sweep");
@@ -146,7 +146,11 @@ const CameraRecognition = () => {
   const checkSession = useCallback(async () => {
     if (!sessionId) return;
     try {
-      const session = await apiFetch(`/sessions/${sessionId}`);
+      const [session, studentsRes, attendanceRes] = await Promise.all([
+        apiFetch(`/sessions/${sessionId}`),
+        apiFetch(`/sessions/${sessionId}/students?include_descriptors=false`),
+        apiFetch(`/sessions/${sessionId}/attendance`),
+      ]);
 
       if (!session) {
         toast.error("Session not found");
@@ -161,11 +165,6 @@ const CameraRecognition = () => {
         navigate("/dashboard");
         return;
       }
-
-      const [studentsRes, attendanceRes] = await Promise.all([
-        apiFetch(`/sessions/${sessionId}/students`),
-        apiFetch(`/sessions/${sessionId}/attendance`),
-      ]);
 
       const fetchedStudents = Array.isArray(studentsRes?.students) ? studentsRes.students : [];
       setAllStudents(fetchedStudents);
@@ -192,10 +191,6 @@ const CameraRecognition = () => {
       if (user && user.id === session.teacher_id) {
         setIsTeacher(true);
       }
-
-      // Auto-start rear continuous scanner right away to save taps
-      setIsCameraActive(true);
-      setIsProcessing(true);
     } catch (err) {
       console.error("Error checking session/access:", err);
       toast.error("Unable to load session camera");
@@ -380,6 +375,11 @@ const CameraRecognition = () => {
       if (!decision.shouldSend) {
         if (decision.reason === "too_blurry") {
           setPanHint("Slow pan slightly — stabilizing focus");
+        } else if (decision.reason === "rate_limit") {
+          const waitMs = Math.max(8, activePreset.minIntervalMs - (performance.now() - lastSentAtRef.current));
+          window.setTimeout(() => {
+            if (!inFlightRef.current) void pumpFrame();
+          }, waitMs);
         }
         prevGrayRef.current = probed.thumbGray;
         inFlightRef.current = false;
@@ -496,7 +496,7 @@ const CameraRecognition = () => {
       if (!inFlightRef.current) {
         void pumpFrame();
       }
-    }, 65);
+    }, 40);
 
     return () => {
       cancelled = true;

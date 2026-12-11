@@ -43,26 +43,36 @@ class EmbeddingManager:
         self.matrix_cache[session_id] = (student_ids, matrix)
         self.roll_index[session_id] = roll_map
 
-    async def load_session_embeddings(self, session_id: str, recognizer=None, detector=None):
+    async def load_session_embeddings(
+        self,
+        session_id: str,
+        recognizer=None,
+        detector=None,
+        branch: Optional[str] = None,
+        year: Optional[str] = None,
+        division: Optional[str] = None,
+    ):
         """
         Fast loading of embeddings for a session.
         Only loads pre-computed descriptors from the database and pre-normalizes them.
         """
         logger.info(f"Instantly loading embeddings for session: {session_id}")
         try:
-            session = await asyncio.to_thread(
-                self.db.fetch_one,
-                "SELECT * FROM sessions WHERE id = %s",
-                (session_id,),
-            )
-            if not session:
-                logger.error(f"Session {session_id} not found in database.")
-                return None
+            if not (branch and year and division):
+                session = await asyncio.to_thread(
+                    self.db.fetch_one,
+                    "SELECT branch, year, division FROM sessions WHERE id = %s",
+                    (session_id,),
+                )
+                if not session:
+                    logger.error(f"Session {session_id} not found in database.")
+                    return None
 
-            branch, year, division = session["branch"], session["year"], session["division"]
+                branch, year, division = session["branch"], session["year"], session["division"]
+
             logger.info(f"Session {session_id} details: Branch={branch}, Year={year}, Div={division}")
 
-            students = await asyncio.to_thread(
+            students_task = asyncio.to_thread(
                 self.db.fetch_all,
                 """
                 SELECT id, name, roll_no, face_descriptor
@@ -71,12 +81,13 @@ class EmbeddingManager:
                 """,
                 (branch, year, division),
             )
-
-            existing_marked = await asyncio.to_thread(
+            marked_task = asyncio.to_thread(
                 self.db.fetch_all,
                 "SELECT student_id FROM attendance_records WHERE session_id = %s",
                 (session_id,),
             )
+
+            students, existing_marked = await asyncio.gather(students_task, marked_task)
             self.marked_cache[session_id] = {str(r["student_id"]) for r in existing_marked}
 
             if not students:

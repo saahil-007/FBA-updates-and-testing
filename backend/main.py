@@ -468,8 +468,13 @@ async def create_session(request: SessionCreate):
         session_id = created_row["id"]
         logger.info(f"Created new session: {session_id} for {request.branch} {request.year} {request.division}")
 
-        # 2. Instantly load descriptors into local cache
-        embeddings = await embedding_manager.load_session_embeddings(session_id)
+        # 2. Instantly load descriptors into local cache using already-known class metadata
+        embeddings = await embedding_manager.load_session_embeddings(
+            session_id,
+            branch=request.branch,
+            year=request.year,
+            division=request.division,
+        )
         
         count = len(embeddings) if embeddings else 0
         if count == 0:
@@ -552,18 +557,23 @@ def _decode_ws_payload(message: Dict[str, Any]) -> Optional[bytes]:
 
 
 def _persist_teacher_marks_sync(session_id: str, student_ids: List[str]):
-    for sid in student_ids:
-        try:
-            db.execute(
-                """
-                INSERT INTO attendance_records (session_id, student_id, verification_method)
-                VALUES (%s, %s, 'teacher_recognition')
-                ON CONFLICT (session_id, student_id) DO NOTHING
-                """,
-                (session_id, sid),
-            )
-        except Exception as e:
-            logger.error(f"Background DB mark failed for student {sid}: {e}")
+    if not student_ids:
+        return
+    try:
+        val_placeholders = ", ".join(["(%s, %s, 'teacher_recognition')"] * len(student_ids))
+        params: List[Any] = []
+        for sid in student_ids:
+            params.extend([session_id, sid])
+        db.execute(
+            f"""
+            INSERT INTO attendance_records (session_id, student_id, verification_method)
+            VALUES {val_placeholders}
+            ON CONFLICT (session_id, student_id) DO NOTHING
+            """,
+            params,
+        )
+    except Exception as e:
+        logger.error(f"Background batch DB mark failed for session {session_id}: {e}")
 
 
 def _process_teacher_frame_sync(
