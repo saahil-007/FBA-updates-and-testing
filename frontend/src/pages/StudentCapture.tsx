@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import Webcam from "react-webcam";
 import { apiFetch } from "@/lib/api";
 import { buildWsUrl, captureVideoFrameBlob, shouldDispatchFrame } from "@/lib/faceStream";
+import { buildStudentRecognizeQuery, isSessionGeofencingEnabled } from "@/lib/geofence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -363,11 +364,21 @@ const StudentCapture = () => {
       }
     }
 
-    // Load student face data BEFORE showing camera
+    // Load student face data BEFORE showing location or camera
     toast.info("Loading your face data...");
     const faceDataLoaded = await loadStudentFaceData(rollNumber.trim());
     
     if (!faceDataLoaded) {
+      return;
+    }
+
+    // If GPS geofencing is disabled for this session, skip location check completely
+    if (!isSessionGeofencingEnabled(sessionInfo)) {
+      setIsWithinClassroom(true);
+      setDistanceFromClassroom(null);
+      setLocation(null);
+      setLocationError(null);
+      setStep('camera');
       return;
     }
 
@@ -549,36 +560,30 @@ const StudentCapture = () => {
   }, [sessionId, navigate, markAttendance]);
 
   const sendStudentRestFallback = useCallback(async (blob: Blob, fallbackW: number, fallbackH: number) => {
-    if (!sessionId || !location) return;
+    const geofencingRequired = isSessionGeofencingEnabled(sessionInfo);
+    if (!sessionId || (geofencingRequired && !location)) return;
     const ext = blob.type === "image/webp" ? "webp" : "jpg";
     const formData = new FormData();
     formData.append("file", blob, `capture.${ext}`);
 
-    const params = new URLSearchParams({
-      student_lat: location.lat.toString(),
-      student_lon: location.lon.toString(),
-    });
-    if ((location as any).accuracy !== undefined) {
-      params.set("student_accuracy", String((location as any).accuracy));
-    }
+    const queryString = buildStudentRecognizeQuery(location as any);
+    const url = `${API_URL}/student-recognize/${sessionId}/${encodeURIComponent(rollNumber.trim())}${queryString ? `?${queryString}` : ""}`;
 
-    const response = await fetch(
-      `${API_URL}/student-recognize/${sessionId}/${encodeURIComponent(rollNumber.trim())}?${params.toString()}`,
-      {
-        method: "POST",
-        body: formData,
-      }
-    );
+    const response = await fetch(url, {
+      method: "POST",
+      body: formData,
+    });
     const data = await response.json();
     await handleStudentRecognitionResponse(data, fallbackW, fallbackH);
-  }, [sessionId, rollNumber, location, handleStudentRecognitionResponse]);
+  }, [sessionId, sessionInfo, rollNumber, location, handleStudentRecognitionResponse]);
 
   const pumpStudentFrame = useCallback(async () => {
+    const geofencingRequired = isSessionGeofencingEnabled(sessionInfo);
     if (
       step !== 'camera' ||
       isRecognized ||
       !isCameraReady ||
-      !location ||
+      (geofencingRequired && !location) ||
       !studentEnrolled ||
       inFlightRef.current
     ) {
@@ -642,11 +647,12 @@ const StudentCapture = () => {
       console.error("Student recognition stream error:", err);
       inFlightRef.current = false;
     }
-  }, [step, isRecognized, isCameraReady, location, studentEnrolled, sendStudentRestFallback]);
+  }, [step, isRecognized, isCameraReady, sessionInfo, location, studentEnrolled, sendStudentRestFallback]);
 
   // WebSocket + ACK-paced auto-recognition loop
   useEffect(() => {
-    if (step !== 'camera' || isRecognized || !isCameraReady || !location || !studentEnrolled || !sessionId) {
+    const geofencingRequired = isSessionGeofencingEnabled(sessionInfo);
+    if (step !== 'camera' || isRecognized || !isCameraReady || (geofencingRequired && !location) || !studentEnrolled || !sessionId) {
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
@@ -658,18 +664,12 @@ const StudentCapture = () => {
     let cancelled = false;
     let reconnectTimer: number | null = null;
 
-    const params = new URLSearchParams({
-      student_lat: location.lat.toString(),
-      student_lon: location.lon.toString(),
-    });
-    if ((location as any).accuracy !== undefined) {
-      params.set("student_accuracy", String((location as any).accuracy));
-    }
+    const queryString = buildStudentRecognizeQuery(location as any);
 
     const connectWs = () => {
       if (cancelled) return;
       try {
-        const wsPath = `/ws/student-recognize/${sessionId}/${encodeURIComponent(rollNumber.trim())}?${params.toString()}`;
+        const wsPath = `/ws/student-recognize/${sessionId}/${encodeURIComponent(rollNumber.trim())}${queryString ? `?${queryString}` : ""}`;
         const ws = new WebSocket(buildWsUrl(API_URL, wsPath));
         wsRef.current = ws;
 
@@ -757,6 +757,7 @@ const StudentCapture = () => {
     step,
     isRecognized,
     isCameraReady,
+    sessionInfo,
     location,
     studentEnrolled,
     sessionId,
@@ -849,33 +850,54 @@ const StudentCapture = () => {
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[#0F0F10] text-white p-4 sm:p-6">
-      <div className="max-w-md mx-auto">
-        {/* Header */}
-        <div className="flex items-center gap-4 mb-8">
-          <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="text-white hover:bg-white/10">
-            <X className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-lg font-bold font-poppins">Mark Attendance</h1>
-            {sessionInfo && (
-              <p className="text-white/60 text-xs">
-                {sessionInfo.subject} • {sessionInfo.branch} {sessionInfo.year}
-              </p>
-            )}
-          </div>
-        </div>
+  const geofencingEnabled = isSessionGeofencingEnabled(sessionInfo);
 
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      {/* Sticky Header */}
+      <header className="sticky top-0 z-50 bg-background border-b border-border safe-top">
+        <div className="max-w-md mx-auto flex items-center justify-between gap-2 h-14 px-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Go back"
+              onClick={() => navigate(-1)}
+              className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground touch-manipulation"
+            >
+              <X className="h-5 w-5" />
+            </Button>
+            <div className="min-w-0">
+              <h1 className="text-base font-bold font-poppins truncate">Mark Attendance</h1>
+              {sessionInfo && (
+                <p className="text-muted-foreground text-xs truncate">
+                  {sessionInfo.subject} • {sessionInfo.branch} {sessionInfo.year}
+                </p>
+              )}
+            </div>
+          </div>
+          {!geofencingEnabled && (
+            <span className="shrink-0 text-[10px] font-semibold px-2 py-1 rounded-md bg-card border border-border text-muted-foreground">
+              GPS Off
+            </span>
+          )}
+        </div>
+      </header>
+
+      <main className="max-w-md mx-auto px-4 py-6">
         {/* Step 1: Roll Number Input */}
         {step === 'input' && (
-          <Card className="p-6 space-y-6">
+          <Card className="p-6 space-y-6 bg-card border-border">
             <div className="text-center mb-6">
               <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
                 <User className="w-8 h-8 text-primary" />
               </div>
               <h2 className="text-xl font-semibold mb-2">Enter Your Roll Number</h2>
-              <p className="text-white/60 text-sm">We'll verify your identity and location</p>
+              <p className="text-muted-foreground text-sm">
+                {geofencingEnabled
+                  ? "We'll verify your identity and location"
+                  : "We'll verify your identity using face recognition"}
+              </p>
             </div>
             
             <div className="space-y-4">
@@ -884,12 +906,12 @@ const StudentCapture = () => {
                 placeholder="e.g., 30"
                 value={rollNumber}
                 onChange={(e) => setRollNumber(e.target.value)}
-                className="text-center text-lg h-12"
+                className="text-center text-lg h-12 bg-background border-border"
                 onKeyDown={(e) => e.key === 'Enter' && requestLocation()}
               />
               <Button 
                 onClick={requestLocation}
-                className="w-full h-12"
+                className="w-full h-12 font-semibold"
                 disabled={!rollNumber.trim()}
               >
                 Continue
@@ -1063,8 +1085,8 @@ const StudentCapture = () => {
                   />
                   
                   {/* Visual Guide Overlay (similar to CameraRecognition) */}
-                  <div className="absolute inset-0 border-[20px] sm:border-[40px] border-black/40 flex items-center justify-center pointer-events-none z-10">
-                    <div className="w-64 h-80 border-2 border-white/30 rounded-[40px] relative">
+                  <div className="absolute inset-0 border-[16px] sm:border-[32px] border-black/40 flex items-center justify-center pointer-events-none z-10">
+                    <div className="w-56 h-72 sm:w-64 sm:h-80 border-2 border-white/30 rounded-[36px] relative">
                       <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-primary rounded-tl-xl" />
                       <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-primary rounded-tr-xl" />
                       <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-primary rounded-bl-xl" />
@@ -1081,7 +1103,7 @@ const StudentCapture = () => {
             </div>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 };

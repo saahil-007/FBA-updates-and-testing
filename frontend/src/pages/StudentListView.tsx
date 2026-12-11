@@ -156,35 +156,35 @@ const StudentListView = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background pb-4">
-      {/* Mobile Header */}
-      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-xl border-b border-border safe-top">
-        <div className="flex items-center justify-between h-14 px-4">
+    <div className="min-h-screen bg-background pb-8">
+      {/* Sticky Header */}
+      <header className="sticky top-0 z-50 bg-background border-b border-border safe-top">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 h-14 px-3 sm:px-4">
           <div className="flex-1 min-w-0">
-            <h1 className="text-base font-bold truncate">{session.subject}</h1>
+            <h1 className="text-sm sm:text-base font-bold truncate">{session.subject}</h1>
             <p className="text-xs text-muted-foreground truncate">
               {session.branch} • {session.year} • Div {session.division}
             </p>
           </div>
-          <Badge className={session.status === 'active' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}>
+          <Badge className={`shrink-0 ${session.status === 'active' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}`}>
             {session.status === 'active' ? 'Live' : 'Completed'}
           </Badge>
         </div>
       </header>
 
-      <main className="px-4 py-4 max-w-lg mx-auto space-y-4">
+      <main className="px-3 sm:px-4 py-4 max-w-3xl mx-auto space-y-4">
         {/* Success Message - Only shown when coming from successful capture */}
         {justMarked && (
-          <Card className="bg-green-500/10 border-green-500/30 border-2">
+          <Card className="bg-green-500/10 border-green-500/30 border">
             <CardContent className="p-6 text-center">
               <PartyPopper className="w-12 h-12 text-green-500 mx-auto mb-3" />
-              <h3 className="text-xl font-bold text-green-600 mb-1">
+              <h3 className="text-xl font-bold text-green-400 mb-1">
                 Attendance Marked Successfully!
               </h3>
-              <p className="text-green-700">
+              <p className="text-green-300">
                 Welcome, <span className="font-semibold">{studentName || 'Student'}</span>!
               </p>
-              <p className="text-sm text-green-600/80 mt-1">
+              <p className="text-sm text-green-400/80 mt-1">
                 Roll Number: {rollNumber || 'N/A'}
               </p>
             </CardContent>
@@ -192,33 +192,31 @@ const StudentListView = () => {
         )}
 
         {/* Session Info */}
-        <div className="text-center space-y-2">
-          <h2 className="text-2xl font-bold font-poppins">{session.subject}</h2>
+        <div className="text-center space-y-1">
+          <h2 className="text-xl sm:text-2xl font-bold font-poppins">{session.subject}</h2>
           <p className="text-sm text-muted-foreground">
             {new Date(session.created_at).toLocaleDateString()}
           </p>
         </div>
 
-
-
         {/* Stats Cards */}
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <Card className="bg-green-500/10 border-green-500/20">
             <CardContent className="p-3 text-center">
               <div className="text-2xl font-bold text-green-500">{presentStudents.length}</div>
-              <div className="text-[10px] text-green-500/80">Present</div>
+              <div className="text-[11px] text-green-500/80">Present</div>
             </CardContent>
           </Card>
           <Card className="bg-orange-500/10 border-orange-500/20">
             <CardContent className="p-3 text-center">
               <div className="text-2xl font-bold text-orange-500">{absentStudents.length}</div>
-              <div className="text-[10px] text-orange-500/80">Absent</div>
+              <div className="text-[11px] text-orange-500/80">Absent</div>
             </CardContent>
           </Card>
-          <Card className="bg-card/50">
+          <Card className="bg-card border-border">
             <CardContent className="p-3 text-center">
               <div className="text-2xl font-bold">{allStudents.length}</div>
-              <div className="text-[10px] text-muted-foreground">Total</div>
+              <div className="text-[11px] text-muted-foreground">Total</div>
             </CardContent>
           </Card>
           <Card className="bg-blue-500/10 border-blue-500/20">
@@ -226,7 +224,7 @@ const StudentListView = () => {
               <div className="text-2xl font-bold text-blue-500">
                 {allStudents.length > 0 ? Math.round((presentStudents.length / allStudents.length) * 100) : 0}%
               </div>
-              <div className="text-[10px] text-blue-500/80">Att.</div>
+              <div className="text-[11px] text-blue-500/80">Att.</div>
             </CardContent>
           </Card>
         </div>

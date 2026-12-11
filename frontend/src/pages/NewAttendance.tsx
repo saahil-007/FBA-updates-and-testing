@@ -307,26 +307,28 @@ const NewAttendance = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-20 md:pb-0">
+    <div className="min-h-screen bg-background pb-24 lg:pb-8">
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-background border-b border-border">
-        <div className="max-w-lg mx-auto flex items-center justify-between h-14 px-4">
-          <div className="flex items-center gap-2">
+      <header className="sticky top-0 z-50 bg-background border-b border-border safe-top">
+        <div className="max-w-lg mx-auto flex items-center justify-between gap-2 h-14 px-4">
+          <div className="flex items-center gap-2 min-w-0">
             <Button 
               variant="ghost" 
               size="icon" 
+              aria-label="Back to dashboard"
               onClick={() => navigate("/teacher/dashboard")}
-              className="h-10 w-10 text-muted-foreground hover:text-foreground touch-manipulation"
+              className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground touch-manipulation"
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
-            <h1 className="text-base font-bold font-poppins">New Session</h1>
+            <h1 className="text-base font-bold font-poppins truncate">New Session</h1>
           </div>
           <Button 
             variant="ghost" 
             size="icon" 
+            aria-label="Logout"
             onClick={handleLogout}
-            className="h-10 w-10 text-muted-foreground hover:text-red-400 touch-manipulation"
+            className="h-10 w-10 shrink-0 text-muted-foreground hover:text-red-400 touch-manipulation"
             title="Logout"
           >
             <LogOut className="h-5 w-5" />
@@ -485,15 +487,15 @@ const NewAttendance = () => {
 
               {/* Geofencing Enable / Disable Toggle */}
               <div className="pt-2 border-t border-border mt-4">
-                <div className="flex items-center justify-between p-3 rounded-lg bg-background border border-border">
-                  <div>
+                <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-background border border-border">
+                  <div className="min-w-0">
                     <Label className="text-xs font-semibold">GPS Geofencing</Label>
                     <p className="text-[11px] text-muted-foreground">Restrict student attendance to classroom radius (50m)</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setUseGeofencing(!useGeofencing)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                    className={`shrink-0 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors touch-manipulation ${
                       useGeofencing 
                         ? "bg-primary text-primary-foreground" 
                         : "bg-muted text-muted-foreground hover:bg-accent"

@@ -879,10 +879,26 @@ async def export_session(session_id: str, format: str):
 
 # ==================== NEW ENDPOINTS FOR STUDENT SELF-CAPTURE MODE ====================
 
+def _is_geofencing_enabled(session: Optional[Dict[str, Any]]) -> bool:
+    """Return True when session requires GPS geofencing, False when disabled by teacher."""
+    if not session:
+        return True
+    if session.get("use_teacher_location") is False:
+        return False
+    radius = session.get("geofence_radius")
+    if radius is not None:
+        try:
+            if float(radius) <= 0:
+                return False
+        except (TypeError, ValueError):
+            pass
+    return True
+
+
 class LocationValidationRequest(BaseModel):
     session_id: str
-    student_lat: float
-    student_lon: float
+    student_lat: Optional[float] = None
+    student_lon: Optional[float] = None
     student_accuracy: Optional[float] = None
 
 @app.post("/validate-location")
@@ -896,10 +912,20 @@ async def validate_location(request: LocationValidationRequest):
 
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
+
+        if not _is_geofencing_enabled(session):
+            return {
+                "valid": True,
+                "geofence_disabled": True,
+                "distance_meters": 0,
+                "classroom_radius": 0,
+                "message": "GPS geofencing is disabled for this session.",
+            }
+
+        if request.student_lat is None or request.student_lon is None:
+            raise HTTPException(status_code=400, detail="Student GPS coordinates are required for this session")
         
         # Determine geofence center (Priority: Teacher Location > Classroom Location)
-        # For now, per user request, we default to teacher location if available
-        
         geofence_lat = session.get("teacher_latitude")
         geofence_lon = session.get("teacher_longitude")
         radius = session.get("geofence_radius", 10) # Default 10m
@@ -942,17 +968,17 @@ async def validate_location(request: LocationValidationRequest):
 class StudentSelfCaptureRequest(BaseModel):
     session_id: str
     roll_number: str
-    student_lat: float
-    student_lon: float
+    student_lat: Optional[float] = None
+    student_lon: Optional[float] = None
     liveness_verified: bool = False
 
 @app.post("/student-self-capture/{session_id}")
 async def student_self_capture(
     session_id: str,
     roll_number: str,
-    student_lat: float,
-    student_lon: float,
     request: Request,
+    student_lat: Optional[float] = None,
+    student_lon: Optional[float] = None,
     file: UploadFile = File(...),
     liveness_challenge: Optional[str] = "blink"
 ):
@@ -1056,71 +1082,81 @@ async def student_self_capture(
         
         enrolled_embedding = np.array(student_data["embedding"], dtype=np.float32)
         
-        # 6. Validate geofence (teacher location or classroom location)
-        use_teacher_location = session.get("use_teacher_location", True)
+        # 6. Validate geofence (only when enabled on the session)
+        geofence_enabled = _is_geofencing_enabled(session)
         teacher_lat = session.get("teacher_latitude")
         teacher_lon = session.get("teacher_longitude")
         classroom_lat = None
         classroom_lon = None
-        
-        # Try to get classroom coordinates as fallback (ONLY if not student capture mode)
-        if session.get("class_name") and session.get("capture_mode") != "student":
-            classroom = db.fetch_one("SELECT * FROM classrooms WHERE room_no = %s", (session.get("class_name"),))
-            if classroom:
-                classroom_lat = classroom.get("latitude")
-                classroom_lon = classroom.get("longitude")
-        
-        # Determine which location to use as geofence center
         geofence_lat = None
         geofence_lon = None
         geofence_source = None
-        
-        # For student self-capture, ALWAYS use teacher location
-        if session.get("capture_mode") == "student":
-            if not teacher_lat or not teacher_lon:
+
+        if geofence_enabled:
+            if student_lat is None or student_lon is None:
                 return {
                     "success": False,
-                    "error": "Teacher location missing",
-                    "message": "Teacher location not found for this session. Please ask the teacher to re-create the session.",
+                    "error": "Location required",
+                    "message": "Your GPS location is required for this session.",
                     "location_valid": False
                 }
-            geofence_lat = teacher_lat
-            geofence_lon = teacher_lon
-            geofence_source = "teacher"
-        elif use_teacher_location and teacher_lat and teacher_lon:
-            geofence_lat = teacher_lat
-            geofence_lon = teacher_lon
-            geofence_source = "teacher"
-        elif classroom_lat and classroom_lon:
-            geofence_lat = classroom_lat
-            geofence_lon = classroom_lon
-            geofence_source = "classroom"
-        
-        if geofence_lat and geofence_lon:
-            validation = geofencing_service.validate_location(
-                classroom_lat=geofence_lat,
-                classroom_lon=geofence_lon,
-                student_lat=student_lat,
-                student_lon=student_lon,
-                radius_meters=session.get("geofence_radius", 15)
-            )
-            
-            if not validation["valid"]:
-                return {
-                    "success": False,
-                    "error": "Location validation failed",
-                    "message": "You are not in the classroom. Please be within 15m of the session location.",
-                    "location_valid": False,
-                    "distance": validation["distance_meters"],
-                    "required_distance": session.get("geofence_radius", 15)
-                }
-            
-            distance_from_classroom = validation["distance_meters"]
-            location_verified = True
+
+            # Try to get classroom coordinates as fallback (ONLY if not student capture mode)
+            if session.get("class_name") and session.get("capture_mode") != "student":
+                classroom = db.fetch_one("SELECT * FROM classrooms WHERE room_no = %s", (session.get("class_name"),))
+                if classroom:
+                    classroom_lat = classroom.get("latitude")
+                    classroom_lon = classroom.get("longitude")
+
+            if session.get("capture_mode") == "student":
+                if not teacher_lat or not teacher_lon:
+                    return {
+                        "success": False,
+                        "error": "Teacher location missing",
+                        "message": "Teacher location not found for this session. Please ask the teacher to re-create the session.",
+                        "location_valid": False
+                    }
+                geofence_lat = teacher_lat
+                geofence_lon = teacher_lon
+                geofence_source = "teacher"
+            elif teacher_lat and teacher_lon:
+                geofence_lat = teacher_lat
+                geofence_lon = teacher_lon
+                geofence_source = "teacher"
+            elif classroom_lat and classroom_lon:
+                geofence_lat = classroom_lat
+                geofence_lon = classroom_lon
+                geofence_source = "classroom"
+
+            if geofence_lat and geofence_lon:
+                validation = geofencing_service.validate_location(
+                    classroom_lat=geofence_lat,
+                    classroom_lon=geofence_lon,
+                    student_lat=student_lat,
+                    student_lon=student_lon,
+                    radius_meters=session.get("geofence_radius", 15)
+                )
+
+                if not validation["valid"]:
+                    return {
+                        "success": False,
+                        "error": "Location validation failed",
+                        "message": "You are not in the classroom. Please be within 15m of the session location.",
+                        "location_valid": False,
+                        "distance": validation["distance_meters"],
+                        "required_distance": session.get("geofence_radius", 15)
+                    }
+
+                distance_from_classroom = validation["distance_meters"]
+                location_verified = True
+            else:
+                distance_from_classroom = None
+                location_verified = False
+                geofence_source = "none"
         else:
             distance_from_classroom = None
             location_verified = False
-            geofence_source = "none"
+            geofence_source = "disabled"
         
         # 7. Process image and face recognition (SAME ENGINE as teacher mode)
         contents = await file.read()
@@ -1354,8 +1390,8 @@ def _process_student_frame_sync(contents: bytes, enrolled_vec: np.ndarray) -> Di
 def _validate_student_context(
     session_id: str,
     roll_number: str,
-    student_lat: float,
-    student_lon: float,
+    student_lat: Optional[float],
+    student_lon: Optional[float],
     student_accuracy: Optional[float],
     client_ip: str,
 ):
@@ -1379,8 +1415,8 @@ def _validate_student_context(
 def _persist_student_mark_sync(
     session_id: str,
     student_id: str,
-    student_lat: float,
-    student_lon: float,
+    student_lat: Optional[float],
+    student_lon: Optional[float],
     distance_from_classroom: Optional[float],
     location_verified: bool,
     client_ip: str,
@@ -1418,8 +1454,8 @@ def _persist_student_mark_sync(
 async def _prepare_student_verification(
     session_id: str,
     roll_number: str,
-    student_lat: float,
-    student_lon: float,
+    student_lat: Optional[float],
+    student_lon: Optional[float],
     student_accuracy: Optional[float],
     client_ip: str,
 ):
@@ -1441,43 +1477,57 @@ async def _prepare_student_verification(
     if not ip_res["ok"]:
         return ip_res
 
-    teacher_lat = session.get("teacher_latitude")
-    teacher_lon = session.get("teacher_longitude")
-    if session.get("capture_mode") == "student" and (not teacher_lat or not teacher_lon):
-        return {
-            "ok": False,
-            "response": {
-                "success": False,
-                "error": "Teacher location missing",
-                "message": "Teacher location not found for this session.",
-                "face_detected": False,
-            },
-        }
-
+    geofence_enabled = _is_geofencing_enabled(session)
     location_verified = False
     distance_from_classroom = None
-    if teacher_lat and teacher_lon:
-        validation = geofencing_service.validate_location(
-            classroom_lat=teacher_lat,
-            classroom_lon=teacher_lon,
-            student_lat=student_lat,
-            student_lon=student_lon,
-            radius_meters=session.get("geofence_radius", 15),
-            student_accuracy=student_accuracy,
-        )
-        distance_from_classroom = validation["distance_meters"]
-        if not validation["valid"]:
+
+    if geofence_enabled:
+        teacher_lat = session.get("teacher_latitude")
+        teacher_lon = session.get("teacher_longitude")
+        if session.get("capture_mode") == "student" and (not teacher_lat or not teacher_lon):
             return {
                 "ok": False,
                 "response": {
                     "success": False,
-                    "error": "Location validation failed",
-                    "message": validation.get("error") or f"You are {validation['distance_meters']:.1f}m away. Must be within {session.get('geofence_radius', 15)}m.",
+                    "error": "Teacher location missing",
+                    "message": "Teacher location not found for this session.",
                     "face_detected": False,
-                    "distance": validation["distance_meters"],
                 },
             }
-        location_verified = True
+
+        if teacher_lat and teacher_lon:
+            if student_lat is None or student_lon is None:
+                return {
+                    "ok": False,
+                    "response": {
+                        "success": False,
+                        "error": "Location required",
+                        "message": "Your GPS location is required for this session.",
+                        "face_detected": False,
+                    },
+                }
+
+            validation = geofencing_service.validate_location(
+                classroom_lat=teacher_lat,
+                classroom_lon=teacher_lon,
+                student_lat=student_lat,
+                student_lon=student_lon,
+                radius_meters=session.get("geofence_radius", 15),
+                student_accuracy=student_accuracy,
+            )
+            distance_from_classroom = validation["distance_meters"]
+            if not validation["valid"]:
+                return {
+                    "ok": False,
+                    "response": {
+                        "success": False,
+                        "error": "Location validation failed",
+                        "message": validation.get("error") or f"You are {validation['distance_meters']:.1f}m away. Must be within {session.get('geofence_radius', 15)}m.",
+                        "face_detected": False,
+                        "distance": validation["distance_meters"],
+                    },
+                }
+            location_verified = True
 
     known_embeddings = embedding_manager.get_session_embeddings(session_id)
     if known_embeddings is None:
@@ -1516,10 +1566,10 @@ async def _prepare_student_verification(
 async def student_recognize(
     session_id: str,
     roll_number: str,
-    student_lat: float,
-    student_lon: float,
     request: Request,
     file: UploadFile = File(...),
+    student_lat: Optional[float] = None,
+    student_lon: Optional[float] = None,
     student_accuracy: Optional[float] = None,
 ):
     """
@@ -1603,8 +1653,8 @@ async def ws_student_recognize(
     websocket: WebSocket,
     session_id: str,
     roll_number: str,
-    student_lat: float,
-    student_lon: float,
+    student_lat: Optional[float] = None,
+    student_lon: Optional[float] = None,
     student_accuracy: Optional[float] = None,
 ):
     await websocket.accept()
@@ -1785,6 +1835,13 @@ async def update_teacher_location(session_id: str, request: UpdateTeacherLocatio
                 detail="Cannot update location for completed sessions"
             )
         
+        if not _is_geofencing_enabled(session):
+            return {
+                "success": True,
+                "geofence_disabled": True,
+                "message": "Geofencing is disabled for this session",
+            }
+
         # Update teacher location
         now_utc = datetime.now(timezone.utc)
         updated_row = db.execute_returning(
@@ -1895,6 +1952,13 @@ async def update_teacher_location(request: TeacherLocationUpdateRequest):
         # Only update active sessions
         if session.get("status") != "active":
             raise HTTPException(status_code=400, detail="Cannot update location for inactive session")
+
+        if not _is_geofencing_enabled(session):
+            return {
+                "success": True,
+                "geofence_disabled": True,
+                "message": "Geofencing is disabled for this session",
+            }
 
         # Update teacher location with 5 decimal precision as requested
         updated_row = db.execute_returning(

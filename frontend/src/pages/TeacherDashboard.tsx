@@ -64,109 +64,110 @@ const TeacherDashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-20 md:pb-0">
-      {/* Mobile-Optimized Header */}
-      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-xl border-b border-border safe-top">
-        <div className="flex items-center justify-between h-14 px-4">
-          <div className="flex items-center gap-2">
+    <div className="min-h-screen bg-background pb-24 lg:pb-8">
+      {/* Sticky Top Header */}
+      <header className="sticky top-0 z-50 bg-background border-b border-border safe-top">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 h-14 px-3 sm:px-4">
+          <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-lg font-bold font-poppins">FBA</h1>
-            <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
+            <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-md font-medium border border-primary/20">
               Teacher
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button 
               variant="ghost" 
               size="icon" 
+              aria-label="Logout"
               onClick={handleLogout}
-              className="h-9 w-9"
+              className="h-10 w-10 text-muted-foreground hover:text-red-400 touch-manipulation"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-5 h-5" />
             </Button>
           </div>
         </div>
       </header>
 
-      <main className="px-4 py-4 space-y-4 max-w-lg mx-auto">
+      <main className="px-3 sm:px-4 py-4 space-y-4 max-w-3xl mx-auto">
         {/* Welcome Section */}
         <div className="space-y-1">
           <h2 className="text-xl font-bold tracking-tight">Dashboard</h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground truncate">
             {user?.email?.split('@')[0] || 'Welcome back'}
           </p>
         </div>
 
         {/* Quick Actions - Large Touch-Friendly Buttons */}
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <Button 
-            className="h-24 flex-col gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md rounded-xl p-2"
+            className="h-24 flex-col gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl p-2 touch-manipulation"
             onClick={() => navigate("/teacher/new-attendance")}
           >
-            <Camera className="w-6 h-6" />
-            <div className="text-center">
-              <div className="font-semibold text-xs leading-tight">Take Attendance</div>
-              <div className="text-[10px] opacity-80 mt-0.5">New Session</div>
+            <Camera className="w-6 h-6 shrink-0" />
+            <div className="text-center min-w-0 w-full">
+              <div className="font-semibold text-[11px] sm:text-xs leading-tight truncate">Take Attendance</div>
+              <div className="text-[10px] opacity-80 mt-0.5 truncate">New Session</div>
             </div>
           </Button>
 
           <Button 
             variant="outline"
-            className="h-24 flex-col gap-1.5 border border-border bg-card/60 hover:bg-accent rounded-xl p-2"
+            className="h-24 flex-col gap-1.5 border border-border bg-card hover:bg-accent rounded-xl p-2 touch-manipulation"
             onClick={() => navigate("/teacher/students")}
           >
-            <SlidersHorizontal className="w-6 h-6 text-primary" />
-            <div className="text-center">
-              <div className="font-semibold text-xs leading-tight">Management</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">Students & Promotion</div>
+            <SlidersHorizontal className="w-6 h-6 text-primary shrink-0" />
+            <div className="text-center min-w-0 w-full">
+              <div className="font-semibold text-[11px] sm:text-xs leading-tight truncate">Management</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5 truncate">Students & Subjects</div>
             </div>
           </Button>
 
           <Button 
             variant="outline"
-            className="h-24 flex-col gap-1.5 border border-border bg-card/60 hover:bg-accent rounded-xl p-2"
+            className="h-24 flex-col gap-1.5 border border-border bg-card hover:bg-accent rounded-xl p-2 touch-manipulation"
             onClick={() => navigate("/teacher/past-sessions")}
           >
-            <History className="w-6 h-6 text-primary" />
-            <div className="text-center">
-              <div className="font-semibold text-xs leading-tight">Past Sessions</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">View History</div>
+            <History className="w-6 h-6 text-primary shrink-0" />
+            <div className="text-center min-w-0 w-full">
+              <div className="font-semibold text-[11px] sm:text-xs leading-tight truncate">Past Sessions</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5 truncate">View History</div>
             </div>
           </Button>
         </div>
 
-        {/* Stats Cards - Horizontal Scroll on Mobile */}
-        <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide -mx-4 px-4">
-          <Card className="min-w-[120px] flex-1 bg-card/50">
+        {/* Stats Cards */}
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <Card className="bg-card border-border">
             <CardHeader className="p-3 pb-1">
-              <CardTitle className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                <Activity className="h-3 w-3 text-primary" />
-                Sessions
+              <CardTitle className="text-xs font-medium text-muted-foreground flex items-center gap-1 truncate">
+                <Activity className="h-3.5 w-3.5 text-primary shrink-0" />
+                <span className="truncate">Sessions</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="p-3 pt-0">
-              <div className="text-2xl font-bold">{stats.totalSessions}</div>
+              <div className="text-xl sm:text-2xl font-bold">{stats.totalSessions}</div>
             </CardContent>
           </Card>
-          <Card className="min-w-[120px] flex-1 bg-card/50">
+          <Card className="bg-card border-border">
             <CardHeader className="p-3 pb-1">
-              <CardTitle className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                <Users className="h-3 w-3 text-green-500" />
-                Students
+              <CardTitle className="text-xs font-medium text-muted-foreground flex items-center gap-1 truncate">
+                <Users className="h-3.5 w-3.5 text-green-500 shrink-0" />
+                <span className="truncate">Students</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="p-3 pt-0">
-              <div className="text-2xl font-bold">{stats.totalAttendance}</div>
+              <div className="text-xl sm:text-2xl font-bold">{stats.totalAttendance}</div>
             </CardContent>
           </Card>
-          <Card className="min-w-[120px] flex-1 bg-card/50">
+          <Card className="bg-card border-border">
             <CardHeader className="p-3 pb-1">
-              <CardTitle className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                <CheckCircle className="h-3 w-3 text-yellow-500" />
-                Active
+              <CardTitle className="text-xs font-medium text-muted-foreground flex items-center gap-1 truncate">
+                <CheckCircle className="h-3.5 w-3.5 text-yellow-500 shrink-0" />
+                <span className="truncate">Active</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="p-3 pt-0">
-              <div className="text-2xl font-bold">{stats.activeSessions}</div>
+              <div className="text-xl sm:text-2xl font-bold">{stats.activeSessions}</div>
             </CardContent>
           </Card>
         </div>

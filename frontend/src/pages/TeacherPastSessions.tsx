@@ -88,49 +88,53 @@ const TeacherPastSessions = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-20 md:pb-0">
-      {/* Mobile Header */}
-      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-xl border-b border-border safe-top">
-        <div className="flex items-center gap-3 h-14 px-4">
+    <div className="min-h-screen bg-background pb-24 lg:pb-8">
+      {/* Sticky Header */}
+      <header className="sticky top-0 z-50 bg-background border-b border-border safe-top">
+        <div className="max-w-3xl mx-auto flex items-center gap-2 h-14 px-3 sm:px-4">
           <Button 
             variant="ghost" 
             size="icon" 
+            aria-label="Back to dashboard"
             onClick={() => navigate("/teacher/dashboard")}
-            className="h-9 w-9"
+            className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground touch-manipulation"
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h1 className="text-lg font-bold">Past Sessions</h1>
+          <h1 className="text-base sm:text-lg font-bold font-poppins truncate">Past Sessions</h1>
         </div>
       </header>
 
-      <main className="px-4 py-4 max-w-lg mx-auto space-y-4">
+      <main className="px-3 sm:px-4 py-4 max-w-3xl mx-auto space-y-4">
         {/* Search Bar */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input 
             placeholder="Search subject, class..." 
-            className="pl-10 h-11 bg-card pr-10"
+            className="pl-10 h-11 bg-card pr-10 border-border"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
           {searchQuery && (
             <button
+              type="button"
+              aria-label="Clear search"
               onClick={() => setSearchQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 h-6 w-6 flex items-center justify-center rounded-full bg-muted"
+              className="absolute right-3 top-1/2 -translate-y-1/2 h-7 w-7 flex items-center justify-center rounded-full bg-muted touch-manipulation"
             >
-              <X className="h-3 w-3" />
+              <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
         {/* Date Filter */}
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide">
-          <div className="flex items-center gap-2 bg-card rounded-lg p-2 border border-border shrink-0">
-            <Calendar className="h-4 w-4 text-muted-foreground" />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 bg-card rounded-lg px-3 py-2 border border-border">
+            <Calendar className="h-4 w-4 text-muted-foreground shrink-0" />
             <input
               type="date"
-              className="bg-transparent border-none text-sm focus:outline-none"
+              aria-label="Filter by date"
+              className="bg-transparent border-none text-sm focus:outline-none text-foreground"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
             />
@@ -140,9 +144,9 @@ const TeacherPastSessions = () => {
               variant="ghost" 
               size="sm" 
               onClick={clearFilters}
-              className="h-9 shrink-0"
+              className="h-10 shrink-0 touch-manipulation"
             >
-              Clear
+              Clear Filters
             </Button>
           )}
         </div>

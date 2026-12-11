@@ -504,64 +504,70 @@ export default function ManageStudents() {
   }, [subjects]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground pb-28 md:pb-16">
+    <div className="min-h-screen bg-background text-foreground pb-24 lg:pb-12">
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-40 bg-background border-b border-border safe-top">
-        <div className="max-w-5xl mx-auto flex items-center justify-between h-14 px-4">
-          <div className="flex items-center gap-2">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 min-h-[3.5rem] px-3 sm:px-4 py-1.5">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Back to dashboard"
               onClick={() => navigate("/teacher/dashboard")}
-              className="h-9 w-9 text-muted-foreground hover:text-foreground"
+              className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground touch-manipulation"
             >
               <ArrowLeft className="w-5 h-5" />
             </Button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold font-poppins leading-none">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <h1 className="text-sm sm:text-lg font-bold font-poppins leading-tight truncate">
                   Management Hub
                 </h1>
-                <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-border bg-card">
+                <Badge variant="outline" className="hidden sm:inline-flex shrink-0 text-[10px] px-1.5 py-0 border-border bg-card">
                   DB Portal
                 </Badge>
               </div>
-              <p className="text-[11px] text-muted-foreground mt-0.5">Students, Promotion & Curriculum</p>
+              <p className="text-[11px] text-muted-foreground truncate">Students, Roll Numbers & Curriculum</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Button
               variant="outline"
               size="sm"
+              aria-label="Sync database"
               onClick={() => {
                 fetchStudents();
                 fetchSubjects();
               }}
               disabled={refreshing}
-              className="h-9 text-xs border-border bg-card"
+              className="h-10 px-2.5 sm:px-3 text-xs border-border bg-card touch-manipulation"
             >
-              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${refreshing ? "animate-spin" : ""}`} />
-              Sync
+              <RefreshCw className={`w-4 h-4 sm:mr-1.5 ${refreshing ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">Sync</span>
             </Button>
             {activeTab === "students" && (
               <Button
                 size="sm"
+                aria-label="Add Student"
                 onClick={() => setIsAddOpen(true)}
-                className="h-9 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
+                className="h-10 px-3 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 touch-manipulation"
               >
-                <UserPlus className="w-3.5 h-3.5 mr-1.5" />
-                Add Student
+                <UserPlus className="w-4 h-4 mr-1.5 shrink-0" />
+                <span className="hidden sm:inline">Add Student</span>
+                <span className="sm:hidden">Add</span>
               </Button>
             )}
             {activeTab === "subjects" && (
               <Button
                 size="sm"
+                aria-label="Add Subject"
                 onClick={() => setIsAddSubjectOpen(true)}
-                className="h-9 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
+                className="h-10 px-3 text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 touch-manipulation"
               >
-                <Plus className="w-3.5 h-3.5 mr-1.5" />
-                Add Subject
+                <Plus className="w-4 h-4 mr-1.5 shrink-0" />
+                <span className="hidden sm:inline">Add Subject</span>
+                <span className="sm:hidden">Add</span>
               </Button>
             )}
           </div>
@@ -569,41 +575,47 @@ export default function ManageStudents() {
       </header>
 
       {/* Main Container */}
-      <main className="max-w-5xl mx-auto px-4 py-4 space-y-4">
+      <main className="max-w-5xl mx-auto px-3 sm:px-4 py-4 space-y-4">
         {/* Navigation Tabs (Strictly Zero Gradients) */}
         <div className="grid grid-cols-3 gap-1 bg-card border border-border p-1 rounded-xl">
           <button
+            type="button"
             onClick={() => setActiveTab("students")}
-            className={`py-2 px-2 sm:px-3 text-xs sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
+            className={`min-h-[40px] py-2 px-1.5 sm:px-3 text-[11px] sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors touch-manipulation ${
               activeTab === "students"
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground hover:bg-accent/40"
             }`}
           >
-            <Users className="w-4 h-4 shrink-0" />
-            <span className="truncate">Students & Faces</span>
+            <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="sm:hidden truncate">Students</span>
+            <span className="hidden sm:inline truncate">Students & Faces</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("rolls")}
-            className={`py-2 px-2 sm:px-3 text-xs sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
+            className={`min-h-[40px] py-2 px-1.5 sm:px-3 text-[11px] sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors touch-manipulation ${
               activeTab === "rolls"
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground hover:bg-accent/40"
             }`}
           >
-            <FileSpreadsheet className="w-4 h-4 shrink-0" />
-            <span className="truncate">Roll Numbers</span>
+            <FileSpreadsheet className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="sm:hidden truncate">Roll Nos</span>
+            <span className="hidden sm:inline truncate">Roll Numbers</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("subjects")}
-            className={`py-2 px-2 sm:px-3 text-xs sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
+            className={`min-h-[40px] py-2 px-1.5 sm:px-3 text-[11px] sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors touch-manipulation ${
               activeTab === "subjects"
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground hover:bg-accent/40"
             }`}
           >
-            <BookOpen className="w-4 h-4 shrink-0" />
-            <span className="truncate">Curriculum (BE Sem 8)</span>
+            <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="sm:hidden truncate">Subjects</span>
+            <span className="hidden sm:inline truncate">Curriculum (BE Sem 8)</span>
           </button>
         </div>
 
@@ -725,7 +737,7 @@ export default function ManageStudents() {
                     Teacher directory with ArcFace 512-d biometric enrollment
                   </CardDescription>
                 </div>
-                <Badge variant="outline" className="text-xs border-border bg-background">
+                <Badge variant="outline" className="text-xs border-border bg-background shrink-0 whitespace-nowrap">
                   {students.length} found
                 </Badge>
               </CardHeader>
@@ -748,19 +760,19 @@ export default function ManageStudents() {
                     {students.map((student) => (
                       <div
                         key={student.id}
-                        className="p-3.5 flex items-center justify-between gap-3 hover:bg-accent/20 transition-colors"
+                        className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 hover:bg-accent/20 transition-colors"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-semibold text-sm truncate">{student.name}</span>
                             <Badge
                               variant="outline"
-                              className="text-[11px] font-mono px-1.5 py-0 border-border bg-background"
+                              className="text-[11px] font-mono px-1.5 py-0 border-border bg-background shrink-0"
                             >
                               #{student.roll_no}
                             </Badge>
                           </div>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1 flex-wrap">
                             <span>
                               {student.branch} • {student.year} • Div {student.division}
                             </span>
@@ -768,54 +780,59 @@ export default function ManageStudents() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 pt-1 sm:pt-0 border-t border-border/50 sm:border-t-0">
                           {student.has_face_enrolled ? (
                             <Badge className="bg-green-500/15 text-green-400 border border-green-500/30 text-[10px] px-2 py-0.5 font-medium flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span className="hidden sm:inline">Enrolled</span>
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span>Enrolled</span>
                             </Badge>
                           ) : (
                             <Badge className="bg-red-500/15 text-red-400 border border-red-500/30 text-[10px] px-2 py-0.5 font-medium flex items-center gap-1">
-                              <AlertCircle className="w-3 h-3" />
-                              <span className="hidden sm:inline">No Face</span>
+                              <AlertCircle className="w-3 h-3 shrink-0" />
+                              <span>No Face</span>
                             </Badge>
                           )}
 
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setActiveStudentForPhoto(student);
-                              setPhotoFile(null);
-                              setPhotoPreview(null);
-                            }}
-                            className="h-8 px-2.5 text-xs border-border bg-background hover:bg-accent"
-                          >
-                            <Camera className="w-3.5 h-3.5 sm:mr-1 text-primary" />
-                            <span className="hidden sm:inline">
-                              {student.has_face_enrolled ? "Update Face" : "Enroll Face"}
-                            </span>
-                          </Button>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={`${student.has_face_enrolled ? "Update" : "Enroll"} face for ${student.name}`}
+                              onClick={() => {
+                                setActiveStudentForPhoto(student);
+                                setPhotoFile(null);
+                                setPhotoPreview(null);
+                              }}
+                              className="h-9 px-2.5 text-xs border-border bg-background hover:bg-accent touch-manipulation"
+                            >
+                              <Camera className="w-3.5 h-3.5 mr-1.5 text-primary shrink-0" />
+                              <span>
+                                {student.has_face_enrolled ? "Update Face" : "Enroll Face"}
+                              </span>
+                            </Button>
 
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleOpenEdit(student)}
-                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                            title="Edit details"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Edit ${student.name}`}
+                              onClick={() => handleOpenEdit(student)}
+                              className="h-9 w-9 text-muted-foreground hover:text-foreground touch-manipulation"
+                              title="Edit details"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
 
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setStudentToDelete(student)}
-                            className="h-8 w-8 text-muted-foreground hover:text-red-400"
-                            title="Delete student"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Delete ${student.name}`}
+                              onClick={() => setStudentToDelete(student)}
+                              className="h-9 w-9 text-muted-foreground hover:text-red-400 touch-manipulation"
+                              title="Delete student"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -912,7 +929,7 @@ export default function ManageStudents() {
                       return (
                         <div
                           key={s.id}
-                          className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-background border border-border"
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-lg bg-background border border-border"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="font-semibold text-xs sm:text-sm truncate">{s.name}</div>
@@ -922,13 +939,13 @@ export default function ManageStudents() {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
                             <Input
                               type="text"
                               placeholder={`New roll...`}
                               defaultValue={pendingRolls[s.id] || ""}
                               onChange={(e) => handleRollChange(s.id, e.target.value)}
-                              className={`h-8 w-24 sm:w-28 text-xs font-mono bg-card border-border ${
+                              className={`h-9 flex-1 sm:w-28 sm:flex-none text-xs font-mono bg-card border-border ${
                                 hasPending ? "border-primary ring-1 ring-primary/40" : ""
                               }`}
                             />
@@ -937,7 +954,7 @@ export default function ManageStudents() {
                               size="sm"
                               onClick={() => handleSaveSingleRoll(s)}
                               disabled={!pendingRolls[s.id]}
-                              className="h-8 px-2.5 text-xs border-border bg-card hover:bg-accent"
+                              className="h-9 px-3 text-xs border-border bg-card hover:bg-accent shrink-0 touch-manipulation"
                             >
                               Save
                             </Button>
@@ -985,24 +1002,24 @@ export default function ManageStudents() {
             {/* Core Subject, Labs & Project */}
             <Card className="bg-card border-border">
               <CardHeader className="p-4 pb-2 border-b border-border">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Badge className="bg-primary text-primary-foreground text-[10px] px-2 py-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Badge className="bg-primary text-primary-foreground text-[10px] px-2 py-0.5 shrink-0">
                       Core & Labs
                     </Badge>
-                    <CardTitle className="text-sm font-semibold">
+                    <CardTitle className="text-sm font-semibold truncate">
                       Core Subject, Labs & Project
                     </CardTitle>
                   </div>
-                  <span className="text-xs text-muted-foreground">Semester 8</span>
+                  <span className="text-xs text-muted-foreground shrink-0">Semester 8</span>
                 </div>
               </CardHeader>
               <CardContent className="p-0 divide-y divide-border">
                 {beSem8Subjects.core.map((sub) => (
-                  <div key={sub.code} className="p-3.5 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-xs sm:text-sm text-primary">
+                  <div key={sub.code} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-xs sm:text-sm text-primary shrink-0">
                           {sub.code}
                         </span>
                         <span className="font-medium text-xs sm:text-sm">{sub.name}</span>
@@ -1011,7 +1028,7 @@ export default function ManageStudents() {
                         {sub.branch} • {sub.year} • {sub.code.startsWith("CSL") ? "2-Hour Lab" : "Lecture / Project"}
                       </div>
                     </div>
-                    <Badge variant="outline" className="text-[10px] border-border bg-background">
+                    <Badge variant="outline" className="text-[10px] border-border bg-background w-fit shrink-0">
                       Mandatory
                     </Badge>
                   </div>
@@ -1022,24 +1039,24 @@ export default function ManageStudents() {
             {/* Department Level Optional Course 5 & Lab 5 */}
             <Card className="bg-card border-border">
               <CardHeader className="p-4 pb-2 border-b border-border">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-border bg-background">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-border bg-background shrink-0">
                       Elective 5
                     </Badge>
                     <CardTitle className="text-sm font-semibold">
                       Dept Level Optional Course 5 & Lab 5
                     </CardTitle>
                   </div>
-                  <span className="text-xs text-muted-foreground">Choose one pair</span>
+                  <span className="text-xs text-muted-foreground shrink-0">Choose one pair</span>
                 </div>
               </CardHeader>
               <CardContent className="p-0 divide-y divide-border">
                 {beSem8Subjects.elective5.map((sub) => (
-                  <div key={sub.code} className="p-3.5 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-xs sm:text-sm text-primary">
+                  <div key={sub.code} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-xs sm:text-sm text-primary shrink-0">
                           {sub.code}
                         </span>
                         <span className="font-medium text-xs sm:text-sm">{sub.name}</span>
@@ -1048,7 +1065,7 @@ export default function ManageStudents() {
                         {sub.branch} • {sub.year} • {sub.code.startsWith("CSDL") ? "2-Hour Lab" : "Theory Elective"}
                       </div>
                     </div>
-                    <Badge variant="outline" className="text-[10px] border-border bg-background">
+                    <Badge variant="outline" className="text-[10px] border-border bg-background w-fit shrink-0">
                       Deep Learning
                     </Badge>
                   </div>
@@ -1059,24 +1076,24 @@ export default function ManageStudents() {
             {/* Department Level Optional Course 6 & Lab 6 */}
             <Card className="bg-card border-border">
               <CardHeader className="p-4 pb-2 border-b border-border">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-border bg-background">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-border bg-background shrink-0">
                       Elective 6
                     </Badge>
                     <CardTitle className="text-sm font-semibold">
                       Dept Level Optional Course 6 & Lab 6
                     </CardTitle>
                   </div>
-                  <span className="text-xs text-muted-foreground">Choose one pair</span>
+                  <span className="text-xs text-muted-foreground shrink-0">Choose one pair</span>
                 </div>
               </CardHeader>
               <CardContent className="p-0 divide-y divide-border">
                 {beSem8Subjects.elective6.map((sub) => (
-                  <div key={sub.code} className="p-3.5 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-xs sm:text-sm text-primary">
+                  <div key={sub.code} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-xs sm:text-sm text-primary shrink-0">
                           {sub.code}
                         </span>
                         <span className="font-medium text-xs sm:text-sm">{sub.name}</span>
@@ -1085,7 +1102,7 @@ export default function ManageStudents() {
                         {sub.branch} • {sub.year} • {sub.code.startsWith("CSDL") ? "2-Hour Lab" : "Theory Elective"}
                       </div>
                     </div>
-                    <Badge variant="outline" className="text-[10px] border-border bg-background">
+                    <Badge variant="outline" className="text-[10px] border-border bg-background w-fit shrink-0">
                       Social Media Analytics
                     </Badge>
                   </div>
@@ -1096,24 +1113,24 @@ export default function ManageStudents() {
             {/* Institute Level Optional Course II */}
             <Card className="bg-card border-border">
               <CardHeader className="p-4 pb-2 border-b border-border">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-border bg-background">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-border bg-background shrink-0">
                       Institute Elective
                     </Badge>
                     <CardTitle className="text-sm font-semibold">
                       Institute Level Optional Course II
                     </CardTitle>
                   </div>
-                  <span className="text-xs text-muted-foreground">Choose one</span>
+                  <span className="text-xs text-muted-foreground shrink-0">Choose one</span>
                 </div>
               </CardHeader>
               <CardContent className="p-0 divide-y divide-border">
                 {beSem8Subjects.institute.map((sub) => (
-                  <div key={sub.code} className="p-3.5 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-xs sm:text-sm text-primary">
+                  <div key={sub.code} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-xs sm:text-sm text-primary shrink-0">
                           {sub.code}
                         </span>
                         <span className="font-medium text-xs sm:text-sm">{sub.name}</span>
@@ -1122,7 +1139,7 @@ export default function ManageStudents() {
                         {sub.branch} • {sub.year} • College-wide Open Elective
                       </div>
                     </div>
-                    <Badge variant="outline" className="text-[10px] border-border bg-background">
+                    <Badge variant="outline" className="text-[10px] border-border bg-background w-fit shrink-0">
                       Project Management
                     </Badge>
                   </div>
@@ -1139,9 +1156,9 @@ export default function ManageStudents() {
                 <CardContent className="p-0 divide-y divide-border">
                   {beSem8Subjects.others.map((sub) => (
                     <div key={sub.code} className="p-3.5 flex items-center justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-xs sm:text-sm text-primary">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-xs sm:text-sm text-primary shrink-0">
                             {sub.code}
                           </span>
                           <span className="font-medium text-xs sm:text-sm">{sub.name}</span>
@@ -1153,10 +1170,11 @@ export default function ManageStudents() {
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={`Delete course ${sub.code}`}
                         onClick={() => setSubjectToDelete(sub)}
-                        className="h-8 w-8 text-muted-foreground hover:text-red-400"
+                        className="h-9 w-9 shrink-0 text-muted-foreground hover:text-red-400 touch-manipulation"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </Button>
                     </div>
                   ))}
@@ -1171,7 +1189,7 @@ export default function ManageStudents() {
       {/* MODAL 1: ADD STUDENT                                      */}
       {/* ========================================================= */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent className="max-w-md bg-card border-border text-foreground">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md bg-card border-border text-foreground rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">Add New Student</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -1288,7 +1306,7 @@ export default function ManageStudents() {
       {/* MODAL 2: EDIT STUDENT DETAILS                             */}
       {/* ========================================================= */}
       <Dialog open={!!studentToEdit} onOpenChange={(open) => !open && setStudentToEdit(null)}>
-        <DialogContent className="max-w-md bg-card border-border text-foreground">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md bg-card border-border text-foreground rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">Edit Student Details</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -1412,7 +1430,7 @@ export default function ManageStudents() {
           }
         }}
       >
-        <DialogContent className="max-w-md bg-card border-border text-foreground">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md bg-card border-border text-foreground rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">
               Enroll Student Face
@@ -1520,7 +1538,7 @@ export default function ManageStudents() {
       {/* MODAL 5: DELETE STUDENT                                   */}
       {/* ========================================================= */}
       <Dialog open={!!studentToDelete} onOpenChange={(open) => !open && setStudentToDelete(null)}>
-        <DialogContent className="max-w-md bg-card border-border text-foreground">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md bg-card border-border text-foreground rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">Delete Student</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -1553,7 +1571,7 @@ export default function ManageStudents() {
       {/* MODAL 6: ADD SUBJECT                                      */}
       {/* ========================================================= */}
       <Dialog open={isAddSubjectOpen} onOpenChange={setIsAddSubjectOpen}>
-        <DialogContent className="max-w-md bg-card border-border text-foreground">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md bg-card border-border text-foreground rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">Add Course to Curriculum</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -1660,7 +1678,7 @@ export default function ManageStudents() {
       {/* MODAL 7: DELETE SUBJECT                                   */}
       {/* ========================================================= */}
       <Dialog open={!!subjectToDelete} onOpenChange={(open) => !open && setSubjectToDelete(null)}>
-        <DialogContent className="max-w-md bg-card border-border text-foreground">
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md bg-card border-border text-foreground rounded-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">Delete Course</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">

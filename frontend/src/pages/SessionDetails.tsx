@@ -100,64 +100,70 @@ const SessionDetails = () => {
   const dateInfo = new Date(session.created_at);
 
   return (
-    <div className="min-h-screen bg-background pb-20 md:pb-0">
-      {/* Mobile Header */}
-      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-xl border-b border-border safe-top">
-        <div className="flex items-center gap-3 h-14 px-4">
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            onClick={() => navigate("/teacher/past-sessions")}
-            className="h-9 w-9"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-base font-bold truncate">{session.subject || "Session"}</h1>
-            <p className="text-xs text-muted-foreground truncate">
-              {session.branch} • {session.year} • Div {session.division}
-            </p>
+    <div className="min-h-screen bg-background pb-24 lg:pb-8">
+      {/* Sticky Header */}
+      <header className="sticky top-0 z-50 bg-background border-b border-border safe-top">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 h-14 px-3 sm:px-4">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              aria-label="Back to past sessions"
+              onClick={() => navigate("/teacher/past-sessions")}
+              className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground touch-manipulation"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-sm sm:text-base font-bold truncate">{session.subject || "Session"}</h1>
+              <p className="text-xs text-muted-foreground truncate">
+                {session.branch} • {session.year} • Div {session.division}
+              </p>
+            </div>
           </div>
+          <Badge className={`shrink-0 text-[10px] sm:text-xs ${session.status === 'active' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}`}>
+            {session.status === 'active' ? 'Active' : 'Completed'}
+          </Badge>
         </div>
       </header>
 
-      <main className="px-4 py-4 max-w-lg mx-auto space-y-4">
+      <main className="px-3 sm:px-4 py-4 max-w-3xl mx-auto space-y-4">
         {/* Session Info Card */}
-        <Card className="bg-card/50">
+        <Card className="bg-card border-border">
           <CardContent className="p-4">
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <h2 className="text-lg font-bold">{session.subject || "General Session"}</h2>
+            <div className="flex items-start justify-between gap-2 mb-4">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold truncate">{session.subject || "General Session"}</h2>
                 <p className="text-sm text-muted-foreground">
                   {dateInfo.toLocaleDateString()} • {dateInfo.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
                 </p>
               </div>
-              <Badge className={session.status === 'active' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}>
+              <Badge className={`shrink-0 ${session.status === 'active' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}`}>
                 {session.status === 'active' ? 'Active' : 'Completed'}
               </Badge>
             </div>
 
             {/* Stats */}
-            <div className="grid grid-cols-4 gap-2 mb-4">
-              <div className="bg-background rounded-lg p-2 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+              <div className="bg-background rounded-lg p-2.5 text-center border border-border">
                 <div className="text-xl font-bold text-primary">{attendance.length}</div>
-                <div className="text-[10px] text-muted-foreground">Present</div>
+                <div className="text-[11px] text-muted-foreground">Present</div>
               </div>
-              <div className="bg-background rounded-lg p-2 text-center">
+              <div className="bg-background rounded-lg p-2.5 text-center border border-border">
                 <div className="text-xl font-bold text-orange-500">
                   {totalStudents > 0 ? Math.max(0, totalStudents - attendance.length) : 0}
                 </div>
-                <div className="text-[10px] text-muted-foreground">Absent</div>
+                <div className="text-[11px] text-muted-foreground">Absent</div>
               </div>
-              <div className="bg-background rounded-lg p-2 text-center">
+              <div className="bg-background rounded-lg p-2.5 text-center border border-border">
                 <div className="text-xl font-bold">{totalStudents}</div>
-                <div className="text-[10px] text-muted-foreground">Total</div>
+                <div className="text-[11px] text-muted-foreground">Total</div>
               </div>
-              <div className="bg-background rounded-lg p-2 text-center">
+              <div className="bg-background rounded-lg p-2.5 text-center border border-border">
                 <div className="text-xl font-bold">
                   {totalStudents > 0 ? Math.round((attendance.length / totalStudents) * 100) : 0}%
                 </div>
-                <div className="text-[10px] text-muted-foreground">Att.</div>
+                <div className="text-[11px] text-muted-foreground">Att.</div>
               </div>
             </div>
 

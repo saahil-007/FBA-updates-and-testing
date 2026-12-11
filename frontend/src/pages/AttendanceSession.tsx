@@ -19,6 +19,7 @@ import { Search, UserPlus } from "lucide-react";
 import { API_URL } from "@/config";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { useTeacherLocation } from "@/hooks/useTeacherLocation";
+import { isSessionGeofencingEnabled } from "@/lib/geofence";
 
 const AttendanceSession = () => {
   const { sessionId } = useParams();
@@ -64,21 +65,23 @@ const AttendanceSession = () => {
     return () => clearInterval(interval);
   }, [sessionId, session?.status]);
 
-  // Real-time teacher location hook
-  const { location: teacherLocation, error: locationError } = useTeacherLocation({
+  const geofencingEnabled = isSessionGeofencingEnabled(session);
+
+  // Real-time teacher location hook (only when session has geofencing enabled)
+  const { error: locationError } = useTeacherLocation({
     sessionId: sessionId || '',
-    enabled: enableRealTimeLocation && session?.status === 'active',
+    enabled: enableRealTimeLocation && session?.status === 'active' && geofencingEnabled,
     updateInterval: 3000 // 3 seconds as requested
   });
 
-  // Enable real-time location when session is active
+  // Enable real-time location ONLY when session is active AND geofencing is enabled
   useEffect(() => {
-    if (session?.status === 'active') {
+    if (session?.status === 'active' && isSessionGeofencingEnabled(session)) {
       setEnableRealTimeLocation(true);
     } else {
       setEnableRealTimeLocation(false);
     }
-  }, [session?.status]);
+  }, [session?.status, session?.use_teacher_location, session?.geofence_radius]);
 
   // Show location error if any
   useEffect(() => {
@@ -358,7 +361,10 @@ const AttendanceSession = () => {
 
   const shareToWhatsApp = () => {
     const link = getStudentCaptureLink();
-    const text = `📚 Attendance Session Opened!%0A%0ASubject: ${session?.subject || 'N/A'}%0AClass: ${session?.branch} ${session?.year} Div ${session?.division}%0A%0AMark your attendance here:%0A${link}%0A%0A⚠️ You must be within the classroom to mark attendance.`;
+    const locationNote = geofencingEnabled
+      ? "⚠️ You must be within the classroom to mark attendance."
+      : "📍 Remote verification enabled (no GPS location check required).";
+    const text = `📚 Attendance Session Opened!%0A%0ASubject: ${session?.subject || 'N/A'}%0AClass: ${session?.branch} ${session?.year} Div ${session?.division}%0A%0AMark your attendance here:%0A${link}%0A%0A${locationNote}`;
     window.open(`https://wa.me/?text=${text}`, '_blank');
   };
 
@@ -380,56 +386,67 @@ const AttendanceSession = () => {
   ).sort((a, b) => a.roll_no.localeCompare(b.roll_no));
 
   return (
-    <div className="min-h-screen bg-background pb-20 md:pb-0">
+    <div className="min-h-screen bg-background pb-24 lg:pb-8">
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-xl border-b border-border safe-top">
-        <div className="flex items-center justify-between h-14 px-4">
-          <div className="flex items-center gap-3 overflow-hidden">
+      <header className="sticky top-0 z-50 bg-background border-b border-border safe-top">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 min-h-[3.5rem] px-3 sm:px-4 py-1.5">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <Button 
               variant="ghost" 
               size="icon" 
-              onClick={() => navigate("/dashboard")}
-              className="h-9 w-9 shrink-0"
+              aria-label="Back to dashboard"
+              onClick={() => navigate("/teacher/dashboard")}
+              className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground touch-manipulation"
             >
               <ArrowLeft className="w-5 h-5" />
             </Button>
-            <div className="truncate">
-              <h1 className="text-sm font-bold truncate">{session?.subject || "Session"}</h1>
-              <p className="text-[10px] text-muted-foreground truncate">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-sm sm:text-base font-bold truncate">{session?.subject || "Session"}</h1>
+              <p className="text-[11px] text-muted-foreground truncate">
                 {session?.branch} • {session?.year} • Div {session?.division}
               </p>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
             {isV2 && (
-              <Badge variant="outline" className="bg-purple-500/10 border-purple-500 text-purple-500 text-xs">
+              <Badge variant="outline" className="bg-purple-500/10 border-purple-500/50 text-purple-400 text-[10px] sm:text-xs px-1.5 py-0.5">
                 v2
               </Badge>
             )}
             {isV1 && (
-              <Badge variant="outline" className="bg-blue-500/10 border-blue-500 text-blue-500 text-xs">
+              <Badge variant="outline" className="bg-blue-500/10 border-blue-500/50 text-blue-400 text-[10px] sm:text-xs px-1.5 py-0.5">
                 v1
               </Badge>
             )}
-            <Badge className={session?.status === 'active' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}>
+            <Badge
+              variant="outline"
+              className={`text-[10px] sm:text-xs px-1.5 py-0.5 ${
+                geofencingEnabled
+                  ? 'bg-card border-border text-muted-foreground'
+                  : 'bg-amber-500/10 border-amber-500/40 text-amber-400'
+              }`}
+            >
+              {geofencingEnabled ? 'GPS On' : 'GPS Off'}
+            </Badge>
+            <Badge className={`text-[10px] sm:text-xs px-2 py-0.5 ${session?.status === 'active' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}`}>
               {session?.status === 'active' ? 'Active' : 'Completed'}
             </Badge>
+            {cacheStatus === 'cached' && (
+              <Badge variant="outline" className="hidden sm:inline-flex bg-yellow-500/10 border-yellow-500/50 text-yellow-400 text-xs">
+                Cached
+              </Badge>
+            )}
+            {cacheStatus === 'fresh' && (
+              <Badge variant="outline" className="hidden sm:inline-flex bg-green-500/10 border-green-500/50 text-green-400 text-xs">
+                Fresh
+              </Badge>
+            )}
+            {cacheStatus === 'loading' && (
+              <Badge variant="outline" className="hidden sm:inline-flex bg-blue-500/10 border-blue-500/50 text-blue-400 text-xs">
+                Loading...
+              </Badge>
+            )}
           </div>
-          {cacheStatus === 'cached' && (
-            <Badge variant="outline" className="bg-yellow-500/10 border-yellow-500 text-yellow-500 text-xs">
-              Cached
-            </Badge>
-          )}
-          {cacheStatus === 'fresh' && (
-            <Badge variant="outline" className="bg-green-500/10 border-green-500 text-green-500 text-xs">
-              Fresh
-            </Badge>
-          )}
-          {cacheStatus === 'loading' && (
-            <Badge variant="outline" className="bg-blue-500/10 border-blue-500 text-blue-500 text-xs">
-              Loading...
-            </Badge>
-          )}
         </div>
       </header>
 
@@ -442,7 +459,7 @@ const AttendanceSession = () => {
 
       {/* Main Content - Only show when not loading */}
       {!loading && (
-        <main className="px-4 py-4 max-w-lg mx-auto space-y-4">
+        <main className="px-4 py-4 max-w-3xl mx-auto space-y-4">
         
         {/* Debug Session Info - REMOVED */}
 
@@ -518,31 +535,31 @@ const AttendanceSession = () => {
         {!isV2 && (
           <>
         {/* Session Stats */}
-        <div className="flex gap-3 overflow-x-auto scrollbar-hide -mx-4 px-4">
-          <Card className="min-w-[80px] flex-1 bg-primary/10 border-primary/20">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <Card className="bg-primary/10 border-primary/20">
             <CardContent className="p-3 text-center">
               <div className="text-2xl font-bold text-primary">{presentStudents.length}</div>
-              <div className="text-[10px] text-primary/80">Present</div>
+              <div className="text-[11px] text-primary/80">Present</div>
             </CardContent>
           </Card>
-          <Card className="min-w-[80px] flex-1 bg-orange-500/10 border-orange-500/20">
+          <Card className="bg-orange-500/10 border-orange-500/20">
             <CardContent className="p-3 text-center">
               <div className="text-2xl font-bold text-orange-500">{absentStudents.length}</div>
-              <div className="text-[10px] text-orange-500/80">Absent</div>
+              <div className="text-[11px] text-orange-500/80">Absent</div>
             </CardContent>
           </Card>
-          <Card className="min-w-[80px] flex-1 bg-card/50">
+          <Card className="bg-card/50">
             <CardContent className="p-3 text-center">
               <div className="text-2xl font-bold">{allStudents.length}</div>
-              <div className="text-[10px] text-muted-foreground">Total</div>
+              <div className="text-[11px] text-muted-foreground">Total</div>
             </CardContent>
           </Card>
-          <Card className="min-w-[80px] flex-1 bg-blue-500/10 border-blue-500/20">
+          <Card className="bg-blue-500/10 border-blue-500/20">
             <CardContent className="p-3 text-center">
               <div className="text-2xl font-bold text-blue-500">
                 {allStudents.length > 0 ? Math.round((presentStudents.length / allStudents.length) * 100) : 0}%
               </div>
-              <div className="text-[10px] text-blue-500/80">Att.</div>
+              <div className="text-[11px] text-blue-500/80">Att.</div>
             </CardContent>
           </Card>
         </div>
@@ -571,7 +588,7 @@ const AttendanceSession = () => {
                     <Badge variant="secondary" className="h-5 px-1.5">{manualStudentIds.length} selected</Badge>
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-[95vw] w-full sm:max-w-md p-0 overflow-hidden gap-0">
+                <DialogContent className="max-w-[calc(100vw-2rem)] w-full sm:max-w-md p-0 overflow-hidden gap-0">
                   <DialogHeader className="p-4 border-b">
                     <DialogTitle className="text-base mb-2">Select Students</DialogTitle>
                     <div className="relative">
