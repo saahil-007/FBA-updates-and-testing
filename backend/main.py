@@ -73,6 +73,7 @@ ANTISPOOF_REPO = clean_env("ANTISPOOF_REPO", "garciafido/minifasnet-v2-anti-spoo
 ANTISPOOF_MODEL_FILE = clean_env("ANTISPOOF_MODEL_FILE", "minifasnet_v2.onnx")
 ANTISPOOF_THRESHOLD = float(os.environ.get("ANTISPOOF_THRESHOLD", "0.50"))
 RECOGNITION_THRESHOLD = float(os.environ.get("RECOGNITION_THRESHOLD", "0.45"))
+MAX_DET_INPUT_SIZE = int(clean_env("MAX_DET_INPUT_SIZE", "320"))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -588,6 +589,7 @@ def _process_teacher_frame_sync(
 
     img_h, img_w = img.shape[:2]
     det_input_size, det_max_num = resolve_teacher_scan_profile(scan_mode, img_w, img_h)
+    det_input_size = min(det_input_size, MAX_DET_INPUT_SIZE)
     raw_bboxes, raw_kpss = detector.detect(
         img,
         max_num=det_max_num,
