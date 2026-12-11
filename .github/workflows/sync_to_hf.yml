@@ -20,7 +20,7 @@ jobs:
       - name: Push backend subtree to Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE_REPO: ${{ secrets.HF_SPACE_REPO || 'saahil-007/fba-backend' }}
+          HF_SPACE_REPO: ${{ secrets.HF_SPACE_REPO || 'Saahil007/fba-backend-updates' }}
         run: |
           if [ -z "$HF_TOKEN" ]; then
             echo "ERROR: HF_TOKEN secret is not set in GitHub repository secrets."
