@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Webcam from "react-webcam";
 import { apiFetch } from "@/lib/api";
+import { getDeviceFingerprint } from "@/lib/deviceFingerprint";
 import { buildWsUrl, captureVideoFrameBlob, shouldDispatchFrame } from "@/lib/faceStream";
 import { buildStudentRecognizeQuery, isSessionGeofencingEnabled } from "@/lib/geofence";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ const StudentCapture = () => {
   const lastSentAtRef = useRef<number>(0);
   const wsErrorCountRef = useRef<number>(0);
   const restFallbackRef = useRef<boolean>(false);
+  const deviceFpRef = useRef<string>("");
   
   // Result state
   const [error, setError] = useState<string | null>(null);
@@ -244,12 +246,20 @@ const StudentCapture = () => {
       let alreadyMarked = false;
       let markedData: any = null;
       
-      // Always check with backend first (IP-based check)
+      // Compute hardware/browser fingerprint & verify with backend (IP + hardware fp + HttpOnly cookie)
+      const fp = await getDeviceFingerprint();
+      deviceFpRef.current = fp;
+
       try {
-        const response = await fetch(`${API_URL}/check-attendance-status/${sessionId}`, {
-          method: 'GET',
-          credentials: 'include'
-        });
+        const statusParams = new URLSearchParams();
+        if (fp) statusParams.set("device_fp", fp);
+        const response = await fetch(
+          `${API_URL}/check-attendance-status/${sessionId}${statusParams.toString() ? `?${statusParams.toString()}` : ""}`,
+          {
+            method: 'GET',
+            credentials: 'include',
+          }
+        );
         if (response.ok) {
           const data = await response.json();
           if (data.already_marked) {
@@ -347,7 +357,38 @@ const StudentCapture = () => {
       return;
     }
 
-    // Check if this specific roll number has already marked attendance
+    // Check backend roll & hardware device lock before allowing camera capture
+    try {
+      const fp = deviceFpRef.current || (await getDeviceFingerprint());
+      deviceFpRef.current = fp;
+      const rollParams = new URLSearchParams();
+      if (fp) rollParams.set("device_fp", fp);
+      const rollCheckRes = await fetch(
+        `${API_URL}/check-roll-attendance/${sessionId}/${encodeURIComponent(rollNumber.trim())}${rollParams.toString() ? `?${rollParams.toString()}` : ""}`,
+        {
+          method: "GET",
+          credentials: "include",
+        }
+      );
+      if (rollCheckRes.ok) {
+        const rollCheckData = await rollCheckRes.json();
+        if (rollCheckData.already_marked) {
+          const markedMsg = String(rollCheckData.message || "").toLowerCase();
+          if (markedMsg.includes("this device")) {
+            navigate(`/student/nice-try?sessionId=${sessionId}`);
+            return;
+          }
+          setMarkedStudentName(rollCheckData.student_name || "");
+          setMarkedRollNumber(rollCheckData.roll_number || rollNumber.trim());
+          setStep('already_marked');
+          return;
+        }
+      }
+    } catch (err) {
+      console.error("Error checking backend roll status:", err);
+    }
+
+    // Check local record for this specific roll number
     const attendanceKey = getAttendanceKey(rollNumber.trim());
     const storedData = localStorage.getItem(attendanceKey);
     if (storedData) {
@@ -566,11 +607,14 @@ const StudentCapture = () => {
     const formData = new FormData();
     formData.append("file", blob, `capture.${ext}`);
 
-    const queryString = buildStudentRecognizeQuery(location as any);
+    const fp = deviceFpRef.current || (await getDeviceFingerprint());
+    deviceFpRef.current = fp;
+    const queryString = buildStudentRecognizeQuery(location as any, fp);
     const url = `${API_URL}/student-recognize/${sessionId}/${encodeURIComponent(rollNumber.trim())}${queryString ? `?${queryString}` : ""}`;
 
     const response = await fetch(url, {
       method: "POST",
+      credentials: "include",
       body: formData,
     });
     const data = await response.json();
@@ -664,11 +708,13 @@ const StudentCapture = () => {
     let cancelled = false;
     let reconnectTimer: number | null = null;
 
-    const queryString = buildStudentRecognizeQuery(location as any);
-
-    const connectWs = () => {
+    const connectWs = async () => {
       if (cancelled) return;
       try {
+        const fp = deviceFpRef.current || (await getDeviceFingerprint());
+        deviceFpRef.current = fp;
+        const queryString = buildStudentRecognizeQuery(location as any, fp);
+        if (cancelled) return;
         const wsPath = `/ws/student-recognize/${sessionId}/${encodeURIComponent(rollNumber.trim())}${queryString ? `?${queryString}` : ""}`;
         const ws = new WebSocket(buildWsUrl(API_URL, wsPath));
         wsRef.current = ws;
@@ -723,7 +769,9 @@ const StudentCapture = () => {
             if (wsErrorCountRef.current >= 2) {
               restFallbackRef.current = true;
             }
-            reconnectTimer = window.setTimeout(connectWs, 3000);
+            reconnectTimer = window.setTimeout(() => {
+              void connectWs();
+            }, 3000);
           }
         };
       } catch (err) {
@@ -732,7 +780,7 @@ const StudentCapture = () => {
       }
     };
 
-    connectWs();
+    void connectWs();
 
     const pumpInterval = window.setInterval(() => {
       if (inFlightRef.current && performance.now() - lastSentAtRef.current > 4000) {
@@ -1057,9 +1105,9 @@ const StudentCapture = () => {
                     ref={webcamRef}
                     screenshotFormat="image/jpeg"
                     videoConstraints={{
-                      facingMode: facingMode,
-                      width: 1280,
-                      height: 720
+                      facingMode: { ideal: facingMode },
+                      width: { ideal: 1280 },
+                      height: { ideal: 720 },
                     }}
                     onUserMedia={() => {
                       setIsCameraReady(true);

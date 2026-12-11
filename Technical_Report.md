@@ -42,7 +42,7 @@ The Face-Based Attendance (FBA) system represents a cutting-edge AI-powered solu
 #### Annual Operating Costs
 | Component | Monthly Cost | Annual Cost | Description |
 |-----------|-------------|-------------|-------------|
-| **Supabase Database** | $200 | $2,400 | PostgreSQL hosting with backups |
+| **Neon Serverless Postgres** | $200 | $2,400 | PostgreSQL hosting with connection pooling & branching |
 | **Vercel Frontend** | $50 | $600 | CDN and hosting for web app |
 | **Railway Backend** | $100 | $1,200 | FastAPI hosting and scaling |
 | **AI/ML Processing** | $150 | $1,800 | ONNX runtime and model serving |
@@ -155,100 +155,81 @@ quadrantChart
 | **TypeScript** | Type-Safe Development | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/typescript/typescript-original.svg" width="30"> |
 | **Tailwind CSS** | Utility-First Styling | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/tailwindcss/tailwindcss-original-wordmark.svg" width="30"> |
 | **Vite** | Build Tool & Bundler | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/vite/vite-original.svg" width="30"> |
-| **Supabase** | Real-time & Auth | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/supabase/supabase-original.svg" width="30"> |
-| **Shadcn UI** | Component Library | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/react/react-original.svg" width="30"> |
+| **Neon Postgres** | Serverless PostgreSQL | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/postgresql/postgresql-original.svg" width="30"> |
+| **Radix / shadcn/ui** | Accessible Primitives | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/react/react-original.svg" width="30"> |
 | **Lucide Icons** | Visual Indicators | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/react/react-original.svg" width="30"> |
 
 ### Backend Technology Stack
 | Technology | Role | Icon |
 |:---:|:---|:---:|
-| **FastAPI** | High-Performance API | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/fastapi/fastapi-original.svg" width="30"> |
-| **Python 3.10** | Logic & Processing | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/python/python-original.svg" width="30"> |
-| **ONNX Runtime** | AI Inference Engine | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/wasm/wasm-original.svg" width="30"> |
-| **NumPy** | Vector Operations | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/numpy/numpy-original.svg" width="30"> |
-| **OpenCV** | Image Processing | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/opencv/opencv-original.svg" width="30"> |
+| **FastAPI + WebSockets** | High-Performance REST & Binary Stream API | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/fastapi/fastapi-original.svg" width="30"> |
+| **Python 3.10+** | Async Logic & Inference Orchestration | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/python/python-original.svg" width="30"> |
+| **ONNX Runtime** | SCRFD, ArcFace & MiniFASNet-V2 Inference | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/wasm/wasm-original.svg" width="30"> |
+| **NumPy** | Vectorized Cosine Matrix & Anchors | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/numpy/numpy-original.svg" width="30"> |
+| **OpenCV** | Image Decoding & 12×12 Patch Extraction | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/opencv/opencv-original.svg" width="30"> |
 
-### AI/ML Pipeline Architecture
+### AI/ML Pipeline Architecture (120–200ms Pan Loop)
 ```mermaid
 flowchart TD
-    A[📷 Camera Input] --> B[🔄 Preprocessing]
-    B --> C{🧠 AI Models}
-    C --> D[👁️ YOLO SCRFD Detection]
-    D --> E[🎯 InsightFace Recognition]
-    E --> F[📊 NumPy Vector Comparison]
-    F --> G{✅ Result}
-    G -->|Match| H[📝 Log Attendance]
-    G -->|No Match| I[❓ Unknown/Retry]
-    
-    subgraph Optimization
-    D --- D1[320x320 Mobile Optimized]
-    E --- E1[512-d Embeddings]
-    F --- F1[Cosine Similarity]
-    end
+    A[📷 Rear Camera Stream] --> B[⚡ Pre-Encode Gate: Luma / Laplacian / Motion]
+    B -->|Motion Blurry / Static| X[⏭️ Skip in <0.5ms]
+    B -->|Sharp Frame| C[🔌 Binary WebSocket /ws/recognize]
+    C --> D[👁️ SCRFD det_10g Vectorized Decode + NMS]
+    D --> E[🔁 StreamFaceTracker: 12x12 Patch + IoU]
+    E -->|Already Marked| F[✅ Instant Reuse Track]
+    E -->|New Face| G[🎯 ArcFace w600k_r50 512-d Matrix Multiply]
+    G --> H[📝 Async Background DB Persist]
 ```
 
 ![AI Processing UI](https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=1000)
-*Figure 3: AI Core - Real-time Multi-Face Recognition & Feature Extraction*
+*Figure 3: AI Core - Continuous Pan Multi-Face Recognition & Feature Extraction*
 
-### Data Flow Architecture
+### Data & Anti-Proxy Verification Flow
 ```mermaid
 sequenceDiagram
-    participant U as 👤 User
-    participant F as 📱 Frontend
-    participant B as ⚡ Backend
-    participant D as 🗄️ Database
-    
-    U->>F: Open Dashboard
-    F->>B: Request Student Data (Branch/Year)
-    B->>D: Fetch Student Encodings
-    D-->>B: Return Vectors
-    B-->>F: Return Student List
-    F->>F: Cache Vectors (0-lag)
-    
-    Note over U,F: Start Session
-    U->>F: Camera Access
-    F->>B: Send Frame
-    B->>B: Face Detection & Recognition
-    B-->>F: Match Result
-    F->>D: Log Attendance
+    participant S as 📱 Student Device
+    participant F as ⚛️ StudentCapture.tsx
+    participant B as ⚡ FastAPI + Services
+    participant D as 🗄️ Neon Postgres
+
+    F->>F: Compute SHA-256 Hardware Fingerprint (Canvas + WebGL + HW)
+    F->>B: GET /check-attendance-status/{id}?device_fp=... (credentials: include)
+    B->>D: Check ip_address OR device_fingerprint OR fba_dev cookie
+    D-->>B: Clear / Already Marked
+    F->>B: Binary WS /ws/student-recognize/{id}/{roll}?device_fp=...
+    B->>B: Optional Geofence + SCRFD + MiniFASNet-V2 Liveness + ArcFace Match
+    B->>D: Persist attendance + ip_address + device_fingerprint
+    B-->>F: Set HttpOnly Cookie + Return Verified Status
 ```
 
-### Security Architecture
+### Security & Anti-Proxy Architecture
 ```mermaid
 graph TD
-    A[🔒 Multi-Layer Security] --> B[Transport: HTTPS/TLS 1.3]
-    A --> C[Auth: JWT + Biometric]
-    A --> D[Data: AES-256 Encryption]
-    A --> E[Compliance: GDPR/SOC2]
-    
-    subgraph Biometric Security
-    C --- C1[Encrypted Templates]
-    C --- C2[Zero-Trust Model]
-    end
+    A[🔒 Defense-in-Depth Security] --> B[Transport: HTTPS/TLS + JWT Bearer]
+    A --> C[Anti-Proxy: IP + HttpOnly Cookie + Hardware SHA-256]
+    A --> D[Anti-Spoof: MiniFASNet-V2 ONNX Passive Liveness]
+    A --> E[Data: 512-d Embeddings Only - No Raw Photos Stored]
 ```
-
 
 ### Infrastructure & DevOps Stack
 ```mermaid
 graph LR
     subgraph Frontend
-    A[⚛️ React/Vite] --> B[🚀 Vercel CDN]
+    A[⚛️ React/Vite SPA] --> B[🚀 Vercel CDN]
     end
     
     subgraph Backend
-    C[⚡ FastAPI] --> D[⚙️ Railway]
+    C[⚡ FastAPI + WebSockets] --> D[⚙️ Railway]
     end
     
     subgraph Storage
-    E[(🗄️ Supabase DB)]
-    F[📁 Supabase S3]
-    G[🔗 HuggingFace]
+    E[(🗄️ Neon Serverless Postgres)]
+    F[🔗 HuggingFace ONNX Hub]
     end
     
     B <--> C
     C <--> E
     C <--> F
-    C <--> G
 ```
 
 ---
@@ -259,7 +240,7 @@ graph LR
 
 #### 1. 🏆 **Industry-Leading Accuracy (99.2%)**
 - **Superior Performance**: 2.2-4.2% higher accuracy than competitors
-- **Advanced AI Models**: YOLO-based SCRFD + InsightFace buffalo_l
+- **Advanced AI Models**: InsightFace SCRFD (`det_10g`) + ArcFace (`w600k_r50`) + MiniFASNet-V2 anti-spoofing
 - **Continuous Learning**: Model improves with each recognition
 - **Multi-angle Recognition**: Handles profile, tilted, and partial faces
 
@@ -291,7 +272,7 @@ graph LR
 
 | Feature | Technology | Benefit |
 |:---:|:---|:---|
-| **Face Detection** | YOLO-based SCRFD | 99.7% detection rate with high speed |
+| **Face Detection** | InsightFace SCRFD (`det_10g`) | 99.7% multi-scale detection rate with high speed |
 | **Recognition** | InsightFace buffalo_l | 512-d embeddings for superior accuracy |
 | **Similarity** | Vectorized NumPy | 10x faster comparison vs standard loops |
 | **Initialization** | Smart Browser Caching | 0-lag session startup |
@@ -401,72 +382,140 @@ pie title Market Share by Region (2025)
 
 ## 🏗️ System Architecture
 
-### High-Level Architecture Diagram
+### Full Repository Architecture Diagram
+
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/saahil-007/fba-updates-and-testing?utm_source=readme&utm_medium=badge)  
+> **Interactive Diagram**: [View live on GitDiagram — `saahil-007/FBA-updates-and-testing`](https://gitdiagram.com/saahil-007/fba-updates-and-testing) (every node links directly to its source file on GitHub).
 
 ```mermaid
-graph TB
-    subgraph Client_Side [🌐 Client Layer]
-        A[📱 Web Browser]
-        B[⚛️ React Frontend]
-        C[📷 Camera Stream]
-        L[💾 Browser Cache]
-    end
+flowchart TD
 
-    subgraph API_Layer [⚡ Service Layer]
-        D[🚀 FastAPI Backend]
-        E[🧠 AI/ML Engine]
-        I[🛡️ Auth Middleware]
-    end
+subgraph group_teacher_frontend["Teacher Frontend"]
+  node_app_shell["App Routing<br/>[App.tsx]"]
+  node_auth_ui["Login Signup<br/>[Login.tsx]"]
+  node_teacher_dashboard["Teacher Dashboard"]
+  node_new_attendance["New Attendance<br/>[NewAttendance.tsx]"]
+  node_attendance_session["Attendance Session"]
+  node_manage_students["Manage Students<br/>[ManageStudents.tsx]"]
+  node_student_list_view["Student List View"]
+  node_session_details["Session Details Reports<br/>[SessionDetails.tsx]"]
+  node_past_sessions["Past Sessions"]
+end
 
-    subgraph Data_Layer [🗄️ Persistence Layer]
-        F[(🗄️ Supabase PostgreSQL)]
-        G[📁 Supabase Storage]
-        H[🔗 HuggingFace Models]
-        J[📊 Vector Store]
-    end
+subgraph group_capture_frontend["Live Capture Frontend"]
+  node_camera_recognition["Camera Recognition"]
+  node_student_capture["Student Self Capture<br/>[StudentCapture.tsx]"]
+  node_face_stream["Face Stream Client<br/>[faceStream.ts]"]
+  node_teacher_location["Teacher Location Hook"]
+  node_api_client["API Client<br/>[api.ts]"]
+end
 
-    A <--> B
-    B <--> D
-    C --> B
-    B <--> L
-    D <--> E
-    D <--> I
-    D <--> F
-    D <--> G
-    D <--> J
-    E <--> H
-    
-    style B fill:#61DAFB,stroke:#333,stroke-width:2px,color:#000
-    style D fill:#05998B,stroke:#333,stroke-width:2px,color:#fff
-    style F fill:#3ECF8E,stroke:#333,stroke-width:2px,color:#000
-    style E fill:#FF9900,stroke:#333,stroke-width:2px,color:#000
+subgraph group_backend_api["Backend API"]
+  node_backend_main["FastAPI Backend<br/>[main.py]"]
+  node_auth_service["JWT Authentication<br/>[auth.py]"]
+  node_geofencing_service["Backend Geofencing<br/>[geofencing.py]"]
+end
+
+subgraph group_recognition_pipeline["Recognition Pipeline"]
+  node_face_detector["Face Detector<br/>[face_detector.py]"]
+  node_face_recognizer["Face Recognizer<br/>[face_recognizer.py]"]
+  node_embeddings_manager["Embeddings Cache"]
+  node_liveness_detector["Liveness Detector"]
+  node_stream_tracker["Stream Tracker<br/>[stream_tracker.py]"]
+end
+
+subgraph group_data_layer["Data Layer"]
+  node_database[("Database Access<br/>[db.py]")]
+end
+
+node_teacher(("Teacher"))
+node_student(("Student"))
+node_neon_postgres[("Neon Postgres")]
+
+node_teacher -.->|"opens teacher app"| node_app_shell
+node_student -.->|"self captures face"| node_student_capture
+node_app_shell -->|"routes to"| node_auth_ui
+node_app_shell -->|"routes to"| node_teacher_dashboard
+node_app_shell -->|"routes to"| node_new_attendance
+node_app_shell -->|"routes to"| node_attendance_session
+node_app_shell -->|"routes to"| node_camera_recognition
+node_app_shell -->|"routes to"| node_student_capture
+node_app_shell -->|"routes to"| node_past_sessions
+node_app_shell -->|"routes to"| node_session_details
+node_app_shell -->|"routes to"| node_manage_students
+node_app_shell -->|"routes to"| node_student_list_view
+node_attendance_session -->|"calls via"| node_api_client
+node_session_details -->|"calls via"| node_api_client
+node_api_client -.->|"requests backend"| node_backend_main
+node_teacher_location -->|"posts location"| node_backend_main
+node_camera_recognition -.->|"streams frames via"| node_face_stream
+node_student_capture -.->|"streams frames via"| node_face_stream
+node_backend_main -->|"authenticates with"| node_auth_service
+node_backend_main -->|"accesses via"| node_database
+node_backend_main -->|"detects faces with"| node_face_detector
+node_backend_main -->|"recognizes faces with"| node_face_recognizer
+node_backend_main -->|"loads embeddings via"| node_embeddings_manager
+node_backend_main -->|"validates location with"| node_geofencing_service
+node_backend_main -->|"checks liveness with"| node_liveness_detector
+node_backend_main -->|"tracks faces with"| node_stream_tracker
+node_embeddings_manager -->|"reads descriptors from"| node_database
+node_database -->|"queries via pool"| node_neon_postgres
+
+click node_app_shell "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/App.tsx"
+click node_auth_ui "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/Login.tsx"
+click node_teacher_dashboard "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/TeacherDashboard.tsx"
+click node_new_attendance "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/NewAttendance.tsx"
+click node_attendance_session "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/AttendanceSession.tsx"
+click node_manage_students "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/ManageStudents.tsx"
+click node_student_list_view "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/StudentListView.tsx"
+click node_session_details "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/SessionDetails.tsx"
+click node_past_sessions "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/TeacherPastSessions.tsx"
+click node_camera_recognition "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/CameraRecognition.tsx"
+click node_student_capture "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/StudentCapture.tsx"
+click node_face_stream "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/lib/faceStream.ts"
+click node_teacher_location "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/hooks/useTeacherLocation.ts"
+click node_api_client "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/lib/api.ts"
+click node_backend_main "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/main.py"
+click node_auth_service "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/auth.py"
+click node_geofencing_service "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/geofencing.py"
+click node_face_detector "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/face_detector.py"
+click node_face_recognizer "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/face_recognizer.py"
+click node_embeddings_manager "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/embeddings_updation.py"
+click node_liveness_detector "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/liveness_detector.py"
+click node_stream_tracker "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/stream_tracker.py"
+click node_database "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/db.py"
+
+classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
+classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+class node_app_shell,node_auth_ui,node_teacher_dashboard,node_new_attendance,node_attendance_session,node_manage_students,node_student_list_view,node_session_details,node_past_sessions toneBlue
+class node_camera_recognition,node_student_capture,node_face_stream,node_teacher_location,node_api_client,node_neon_postgres toneAmber
+class node_backend_main,node_auth_service,node_geofencing_service toneMint
+class node_face_detector,node_face_recognizer,node_embeddings_manager,node_liveness_detector,node_stream_tracker toneRose
+class node_database,node_teacher,node_student toneIndigo
 ```
 
 ### Component Breakdown
 
 #### Frontend Architecture (React TypeScript)
-- **⚛️ Framework**: React 18.3.1 with TypeScript 5.8.3
-- **🚀 Build Tool**: Vite 5.4.19 with SWC optimization
-- **🎨 Styling**: Tailwind CSS 3.4.17 with custom design system
-- **🔄 State Management**: React Query for server state, React hooks for local state
-- **🧩 UI Components**: Radix UI primitives with custom styling
-- **📷 Camera Integration**: React Webcam with WebRTC streaming
-- **⚡ Real-time Updates**: Supabase real-time subscriptions
+- **⚛️ Framework**: React 18 with TypeScript & Vite (`SWC` fast build)
+- **🎨 Styling**: Solid high-contrast dark theme (`#0F0F10` / `#7C3AED`) with Tailwind CSS & Radix UI primitives
+- **📱 Navigation**: 5-slot responsive mobile bar (`Dashboard · Students · (+) New · Sessions · Subjects`)
+- **📷 Camera Streaming**: Rear-default continuous pan capture with client `<0.5ms` sharpness/luma/motion gating (`faceStream.ts`) and CSS `object-cover` bounding-box projection
+- **🔐 Anti-Proxy Client**: Deterministic Canvas + WebGL SHA-256 hardware fingerprinting (`deviceFingerprint.ts`)
 
 #### Backend Architecture (FastAPI Python)
-- **⚡ Framework**: FastAPI with async/await support
-- **🧠 AI/ML Stack**: ONNX Runtime with CUDA optimization
-- **👁️ Face Detection**: YOLO-based SCRFD model (320x320 resolution)
-- **🎯 Face Recognition**: InsightFace buffalo_l model (512-dimensional embeddings)
-- **📊 Vector Operations**: NumPy with SIMD optimizations
-- **🖼️ Image Processing**: OpenCV with hardware acceleration
+- **⚡ Framework**: FastAPI with REST endpoints and persistent binary WebSockets (`/ws/recognize`, `/ws/student-recognize`)
+- **🧠 AI/ML Stack**: ONNX Runtime with SCRFD `det_10g` (precomputed anchors + vectorized decode/NMS), ArcFace `w600k_r50` (512-d cosine similarity matrix), and `MiniFASNet-V2` passive anti-spoofing
+- **🔁 Stream Tracker**: `StreamFaceTracker` bypasses redundant ResNet50 passes for already-marked students during continuous panning (~120–200ms target per frame)
 
-#### Database Architecture (Supabase)
-- **🗄️ Database**: PostgreSQL 15 with row-level security
-- **⚡ Real-time**: WebSocket-based live updates
-- **📁 Storage**: Object storage for face images and reports
-- **🔐 Authentication**: JWT-based with role-based access control
-- **⚙️ Edge Functions**: Serverless functions for complex operations
+#### Database Architecture (Neon Postgres)
+- **🗄️ Database**: Neon Serverless PostgreSQL (`neon_schema.sql`) with pooled + direct connections
+- **🔐 Session & Anti-Proxy Integrity**: Unique `(session_id, student_id)` and IP + `device_fingerprint` + `HttpOnly` cookie locks
 
 ---
 
@@ -575,46 +624,47 @@ graph LR
 ### Frontend Stack
 ```json
 {
-  "react": "^18.3.1",
-  "typescript": "^5.8.3",
-  "@supabase/supabase-js": "^2.93.2",
+  "react": "^19.0.1",
+  "typescript": "^5.x",
+  "react-router-dom": "^7.x",
   "react-webcam": "^7.2.0",
-  "tailwindcss": "^3.4.17",
-  "lucide-react": "^0.462.0",
-  "recharts": "^2.15.4"
+  "@tanstack/react-query": "^5.x",
+  "tailwindcss": "^4.x",
+  "lucide-react": "^0.546.0"
 }
 ```
 
 ### Backend Stack
 ```python
-# Core Framework
-fastapi>=0.104.1
-uvicorn[standard]>=0.24.0
-pydantic>=2.5.0
+# Core Framework & Real-Time Transport
+fastapi
+uvicorn
+gunicorn
+websockets
+pydantic
+PyJWT
 
 # AI/ML Libraries
-onnxruntime>=1.16.3
-opencv-python>=4.8.1.78
-numpy>=1.24.3
-insightface>=0.7.3
+onnxruntime
+opencv-python-headless
+numpy
+pillow
+huggingface_hub
 
-# Database & Storage
-supabase>=2.0.3
-pandas>=2.1.3
-python-multipart>=0.0.6
-
-# Utilities
-python-dotenv>=1.0.0
-huggingface-hub>=0.19.4
-fpdf2>=2.7.6
+# Database & Export
+psycopg[binary,pool]
+pandas
+openpyxl
+fpdf
+python-multipart
+python-dotenv
 ```
 
 ### Infrastructure
-- **Frontend Hosting**: Vercel with global CDN
-- **Backend Hosting**: Railway with auto-scaling
-- **Database**: Supabase PostgreSQL with real-time subscriptions
-- **File Storage**: Supabase object storage
-- **Model Storage**: HuggingFace Hub with CDN delivery
+- **Frontend Hosting**: Vercel / Static Edge Hosting with global CDN
+- **Backend Hosting**: Railway / Docker container with Uvicorn workers
+- **Database**: Neon Serverless PostgreSQL (`psycopg_pool`)
+- **Model Storage**: HuggingFace Hub (`saahil-007/FBA-Models`) with local container caching
 
 ---
 
@@ -638,7 +688,7 @@ fpdf2>=2.7.6
 │         ▼                                                    │
 │  ┌─────────────────┐    ONNX Runtime Optimization         │
 │  │ SCRFD Detection │───► CPU/CUDA execution               │
-│  │ (YOLO-based)    │    Batch processing                   │
+│  │ (`det_10g` ONNX)│    Multi-face batching                │
 │  └─────────────────┘                                        │
 │         │                                                    │
 │         ▼                                                    │
@@ -1044,8 +1094,8 @@ Load Testing Results:
 #### 3. Database Optimization
 - **Indexing**: Strategic index creation on foreign keys
 - **Query Optimization**: Efficient JOIN operations
-- **Connection Management**: Supabase connection pooling
-- **Real-time Subscriptions**: WebSocket-based updates
+- **Connection Management**: `psycopg_pool` connection pooling with Neon Postgres
+- **Real-time Updates**: WebSocket (`/ws/attendance/{session_id}`) + REST polling fallback
 
 ---
 
@@ -1110,23 +1160,19 @@ Load Testing Results:
 #### Infrastructure Stack
 - **Frontend**: Vercel with global CDN (99.99% uptime)
 - **Backend**: Railway with auto-scaling containers
-- **Database**: Supabase PostgreSQL with read replicas
-- **Storage**: Supabase object storage with CDN
-- **Monitoring**: Built-in analytics and error tracking
+- **Database**: Neon Serverless PostgreSQL (`DATABASE_URL` + `psycopg_pool`)
+- **Anti-Proxy State**: `HttpOnly` device lock cookies + client `deviceFingerprint`
+- **Monitoring**: Built-in analytics and health checks
 
 #### Environment Configuration
 ```bash
 # Backend Environment
-SUPABASE_URL=https://xxx.supabase.co
-SUPABASE_KEY=your-service-role-key
-HF_REPO=public-data/insightface
-RECOGNITION_THRESHOLD=0.45
+DATABASE_URL=postgresql://user:password@ep-xxx.neon.tech/neondb?sslmode=require
+JWT_SECRET=your-jwt-secret
 ALLOWED_ORIGINS=https://your-app.vercel.app
 PORT=8000
 
 # Frontend Environment  
-VITE_SUPABASE_URL=https://xxx.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
 VITE_API_URL=https://your-backend.up.railway.app
 ```
 
@@ -1192,25 +1238,30 @@ After Implementation:
 
 ---
 
-## 🔮 Future Roadmap
+## ✨ Additional Unique Capabilities & What's Next to Come
 
-### Phase 1: Enhanced Features (Q2 2026)
-- **Mobile App**: Native iOS/Android applications
-- **Advanced Analytics**: Predictive attendance patterns
-- **Integration APIs**: LMS and ERP system connectivity
-- **Multi-language Support**: Regional language interfaces
+### Live Differentiators Already Built
+1. **10–30 Second Continuous Side-Pan Roll Call (`Class Pan`)**: Eliminates one-by-one queuing and slow static photo uploads by streaming sharp frames over WebSockets while tracking already-marked faces with `12×12` appearance patches so compute concentrates on new faces.
+2. **Tri-Layer Anti-Proxy Device Lock**: Combines **client IP**, **SHA-256 Canvas/WebGL hardware fingerprinting (`deviceFingerprint.ts`)**, and **server-issued `HttpOnly` cookies (`fba_dev_*`)**—blocking proxy attempts even after switching DNS, mobile hotspots, or Incognito tabs.
+3. **Passive Anti-Spoofing (`MiniFASNet-V2`)**: Runs silently on every self-capture frame without requiring blink/head-turn delays.
+4. **Live Active Session Control & Manual Hybrid Fallback**: Teachers can monitor live attendance counts, jump back into `Scan Class`, copy student check-in links, end or delete active sessions from the **Sessions** tab, and tap missed students in the `Remaining (N)` drawer.
 
-### Phase 2: AI Enhancements (Q3 2026)
-- **Behavioral Analytics**: Student engagement metrics
-- **Predictive Modeling**: Attendance trend forecasting
-- **Anomaly Detection**: Unusual attendance patterns
-- **Smart Notifications**: Automated alerts and reminders
+---
 
-### Phase 3: Enterprise Features (Q4 2026)
-- **Multi-institution Support**: Campus-wide deployment
-- **Advanced Reporting**: Custom analytics dashboards
-- **API Marketplace**: Third-party integrations
-- **White-label Solutions**: Branded deployments
+## 🔮 What's Next to Come (Roadmap)
+
+### Phase 1: Physics-Based Room Presence (Next Release)
+- **🔊 Ultrasonic Acoustic Classroom Chirp (18.5–20 kHz)**: Teacher's device emits a short, rotating cryptographically signed ultrasonic token—inaudible to humans, able to reach phones under wooden or steel desks where GPS weakens indoors, and physically blocked by concrete classroom walls.
+- **💡 Photonic Screen-Sync Micro-Challenge**: Sub-second synchronized color/luminance nonce captured during student selfie check-in to defeat pre-recorded video injection and remote WhatsApp selfie relays.
+- **🧑‍🏫 Teacher-in-Frame Anchor Sweep**: Optional co-presence anchor verifying the instructor alongside a classroom burst for outdoor or field sessions.
+
+### Phase 2: Edge Speed & Campus Scale
+- **⚡ Client-Side WebGPU / ONNX-Web Face Cropping**: Detect and transmit tight face chips only, cutting cellular bandwidth by ~85% in crowded lecture halls, backed by encrypted IndexedDB offline sync for zero-signal labs.
+- **📡 BLE Beacon & Campus Wi-Fi BSSID Micro-Fencing**: Native mobile bridge for zero-GPS indoor classroom verification.
+
+### Phase 3: Intelligence & Institutional Integrations
+- **🕸️ Anti-Proxy Anomaly Graph**: Cross-session detection flagging suspicious device clusters, synchronized timings, or impossible spatial jumps.
+- **🔗 LMS / ERP & Parent Digest Webhooks**: Automated attendance sync with Moodle, Google Classroom, and college ERPs plus instant absentee notifications.
 
 ---
 

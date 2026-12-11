@@ -39,7 +39,7 @@ class FaceDetector:
         self.strides = [8, 16, 32]
         self._anchor_cache = {
             320: self._generate_anchor_centers((320, 320)),
-            512: self._generate_anchor_centers((512, 512)),
+            416: self._generate_anchor_centers((416, 416)),
         }
 
         self.target_size = (320, 320)
@@ -61,7 +61,7 @@ class FaceDetector:
             if len(self._anchor_cache) >= 4:
                 # Evict oldest non-default entry to keep memory bounded
                 for key in list(self._anchor_cache.keys()):
-                    if key not in (320, 512):
+                    if key not in (320, 416):
                         self._anchor_cache.pop(key, None)
                         break
             anchors = self._generate_anchor_centers((input_size, input_size))

@@ -129,8 +129,8 @@ const TeacherDashboard = () => {
           >
             <History className="w-6 h-6 text-primary shrink-0" />
             <div className="text-center min-w-0 w-full">
-              <div className="font-semibold text-[11px] sm:text-xs leading-tight truncate">Past Sessions</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5 truncate">View History</div>
+              <div className="font-semibold text-[11px] sm:text-xs leading-tight truncate">Sessions</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5 truncate">Active & Past</div>
             </div>
           </Button>
         </div>

@@ -30,18 +30,23 @@ export function isSessionGeofencingEnabled(
 
 /**
  * Builds URL query parameters for `/student-recognize` and `/ws/student-recognize`.
- * Omits location parameters cleanly when geofencing is disabled and location is null.
+ * Omits location parameters cleanly when geofencing is disabled and location is null,
+ * while always including `device_fp` when provided.
  */
 export function buildStudentRecognizeQuery(
-  location?: StudentLocationLike | null
+  location?: StudentLocationLike | null,
+  deviceFp?: string | null
 ): string {
-  if (!location) return "";
-  const params = new URLSearchParams({
-    student_lat: location.lat.toString(),
-    student_lon: location.lon.toString(),
-  });
-  if (typeof location.accuracy === "number" && !Number.isNaN(location.accuracy)) {
-    params.set("student_accuracy", String(location.accuracy));
+  const params = new URLSearchParams();
+  if (location) {
+    params.set("student_lat", location.lat.toString());
+    params.set("student_lon", location.lon.toString());
+    if (typeof location.accuracy === "number" && !Number.isNaN(location.accuracy)) {
+      params.set("student_accuracy", String(location.accuracy));
+    }
+  }
+  if (deviceFp && deviceFp.trim()) {
+    params.set("device_fp", deviceFp.trim());
   }
   return params.toString();
 }

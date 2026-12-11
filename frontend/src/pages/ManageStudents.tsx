@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch, getStoredUser, getToken } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -73,10 +73,30 @@ const DIVISIONS = ["All", "A", "B", "C"];
 
 export default function ManageStudents() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const tabParam = searchParams.get("tab");
+  const initialTab: "students" | "rolls" | "subjects" =
+    tabParam === "subjects" ? "subjects" : tabParam === "rolls" ? "rolls" : "students";
+
   // Active top tab
-  const [activeTab, setActiveTab] = useState<"students" | "rolls" | "subjects">("students");
+  const [activeTab, setActiveTabState] = useState<"students" | "rolls" | "subjects">(initialTab);
+
+  useEffect(() => {
+    const nextTab: "students" | "rolls" | "subjects" =
+      tabParam === "subjects" ? "subjects" : tabParam === "rolls" ? "rolls" : "students";
+    setActiveTabState(nextTab);
+  }, [tabParam]);
+
+  const setActiveTab = (tab: "students" | "rolls" | "subjects") => {
+    setActiveTabState(tab);
+    if (tab === "students") {
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab }, { replace: true });
+    }
+  };
 
   // Core student data
   const [students, setStudents] = useState<StudentRecord[]>([]);

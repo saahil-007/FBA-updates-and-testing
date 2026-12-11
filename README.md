@@ -14,11 +14,13 @@
 </p>
 
 <p align="center">
-  <a href="#features">Features</a> •
-  <a href="#how-it-works">How It Works</a> •
-  <a href="#quick-start">Quick Start</a> •
-  <a href="#deployment">Deployment</a> •
-  <a href="#troubleshooting">Troubleshooting</a>
+  <a href="#-key-features">Features</a> •
+  <a href="#%EF%B8%8F-system-architecture-diagram">Architecture</a> •
+  <a href="#-unique-innovations-built-in">Innovations</a> •
+  <a href="#-whats-next-to-come-roadmap">Roadmap</a> •
+  <a href="#-quick-start-guide">Quick Start</a> •
+  <a href="#-production-deployment">Deployment</a> •
+  <a href="#-troubleshooting">Troubleshooting</a>
 </p>
 
 ---
@@ -27,64 +29,175 @@
 
 | Feature | Description |
 |---------|-------------|
-| 🎯 **AI-Powered Recognition** | State-of-the-art facial recognition using InsightFace models (buffalo_l) |
-| ⚡ **Instant Check-in** | Mark attendance within seconds - no cards, codes, or manual entry |
-| 🔒 **Secure & Private** | Encrypted biometric data storage with JWT authentication & Neon Postgres |
-| 📱 **Mobile-Friendly** | Responsive design works on phones, tablets, and desktops |
-| 📊 **Real-time Analytics** | Live attendance tracking with exportable reports (CSV/PDF) |
-| 🏫 **Multi-Class Support** | Manage multiple branches, years, divisions, and subjects |
-| 📷 **Batch Recognition** | Detect and recognize up to 25 faces simultaneously |
-| 📍 **Precise Geofencing** | High-precision (6 decimal places) location enforcement for attendance |
-| 🤳 **Student Self-Capture** | Secure mode for students to mark their own attendance within class bounds |
-| 📱 **One Device Policy** | IP-based restrictions to prevent proxy attendance on same device |
-| 🌐 **Cloud-Ready** | Deploy on Railway (backend) and Vercel (frontend) |
+| 🎯 **AI-Powered Recognition** | InsightFace (`buffalo_l`: SCRFD `det_10g` + ArcFace `w600k_r50`) 512-d facial recognition |
+| 🎥 **10–30s Continuous Class Pan** | Real-time binary WebSocket streaming (`Class Pan`, `Deep Room`, `Close-Up`) with rear-camera default |
+| ⚡ **~120–200ms Smart Frame Loop** | Pre-encode client sharpness/luma/motion gating + server `StreamFaceTracker` skip for marked faces |
+| 🛡️ **Passive Anti-Spoofing** | `MiniFASNet-V2` ONNX + ROI texture liveness checks reject photos and phone-screen replays |
+| 🔐 **Tri-Layer Anti-Proxy Device Lock** | Combines IP check + `HttpOnly` cookie (`fba_dev_*`) + SHA-256 Canvas/WebGL hardware fingerprint |
+| 📍 **Optional Dynamic Geofencing** | Teacher-anchored 6-decimal GPS radius (`geofencing.py`) or one-tap **GPS Off** indoor mode |
+| 📅 **Active & Past Sessions Manager** | Filter `All / Active / Completed`, live attendance counts, scan/copy link, end, or delete sessions |
+| 📱 **Thumb-Friendly Mobile Nav** | 5-slot mobile navigation bar with centered circular `+` launcher (`Dashboard · Students · + · Sessions · Subjects`) |
+| 📊 **Real-time Analytics & Exports** | Live attendance counters, manual `Remaining (N)` fallback drawer, and instant CSV/PDF exports |
+| 🌐 **Neon Postgres & Cloud-Ready** | Serverless PostgreSQL (`neon_schema.sql`), JWT auth, Railway backend & Vercel frontend |
+
+---
+
+## 🏗️ System Architecture Diagram
+
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/saahil-007/fba-updates-and-testing?utm_source=readme&utm_medium=badge)  
+> **Interactive Diagram**: [View live on GitDiagram — `saahil-007/FBA-updates-and-testing`](https://gitdiagram.com/saahil-007/fba-updates-and-testing) (every node links directly to its source file on GitHub).
+
+```mermaid
+flowchart TD
+
+subgraph group_teacher_frontend["Teacher Frontend"]
+  node_app_shell["App Routing<br/>[App.tsx]"]
+  node_auth_ui["Login Signup<br/>[Login.tsx]"]
+  node_teacher_dashboard["Teacher Dashboard"]
+  node_new_attendance["New Attendance<br/>[NewAttendance.tsx]"]
+  node_attendance_session["Attendance Session"]
+  node_manage_students["Manage Students<br/>[ManageStudents.tsx]"]
+  node_student_list_view["Student List View"]
+  node_session_details["Session Details Reports<br/>[SessionDetails.tsx]"]
+  node_past_sessions["Past Sessions"]
+end
+
+subgraph group_capture_frontend["Live Capture Frontend"]
+  node_camera_recognition["Camera Recognition"]
+  node_student_capture["Student Self Capture<br/>[StudentCapture.tsx]"]
+  node_face_stream["Face Stream Client<br/>[faceStream.ts]"]
+  node_teacher_location["Teacher Location Hook"]
+  node_api_client["API Client<br/>[api.ts]"]
+end
+
+subgraph group_backend_api["Backend API"]
+  node_backend_main["FastAPI Backend<br/>[main.py]"]
+  node_auth_service["JWT Authentication<br/>[auth.py]"]
+  node_geofencing_service["Backend Geofencing<br/>[geofencing.py]"]
+end
+
+subgraph group_recognition_pipeline["Recognition Pipeline"]
+  node_face_detector["Face Detector<br/>[face_detector.py]"]
+  node_face_recognizer["Face Recognizer<br/>[face_recognizer.py]"]
+  node_embeddings_manager["Embeddings Cache"]
+  node_liveness_detector["Liveness Detector"]
+  node_stream_tracker["Stream Tracker<br/>[stream_tracker.py]"]
+end
+
+subgraph group_data_layer["Data Layer"]
+  node_database[("Database Access<br/>[db.py]")]
+end
+
+node_teacher(("Teacher"))
+node_student(("Student"))
+node_neon_postgres[("Neon Postgres")]
+
+node_teacher -.->|"opens teacher app"| node_app_shell
+node_student -.->|"self captures face"| node_student_capture
+node_app_shell -->|"routes to"| node_auth_ui
+node_app_shell -->|"routes to"| node_teacher_dashboard
+node_app_shell -->|"routes to"| node_new_attendance
+node_app_shell -->|"routes to"| node_attendance_session
+node_app_shell -->|"routes to"| node_camera_recognition
+node_app_shell -->|"routes to"| node_student_capture
+node_app_shell -->|"routes to"| node_past_sessions
+node_app_shell -->|"routes to"| node_session_details
+node_app_shell -->|"routes to"| node_manage_students
+node_app_shell -->|"routes to"| node_student_list_view
+node_attendance_session -->|"calls via"| node_api_client
+node_session_details -->|"calls via"| node_api_client
+node_api_client -.->|"requests backend"| node_backend_main
+node_teacher_location -->|"posts location"| node_backend_main
+node_camera_recognition -.->|"streams frames via"| node_face_stream
+node_student_capture -.->|"streams frames via"| node_face_stream
+node_backend_main -->|"authenticates with"| node_auth_service
+node_backend_main -->|"accesses via"| node_database
+node_backend_main -->|"detects faces with"| node_face_detector
+node_backend_main -->|"recognizes faces with"| node_face_recognizer
+node_backend_main -->|"loads embeddings via"| node_embeddings_manager
+node_backend_main -->|"validates location with"| node_geofencing_service
+node_backend_main -->|"checks liveness with"| node_liveness_detector
+node_backend_main -->|"tracks faces with"| node_stream_tracker
+node_embeddings_manager -->|"reads descriptors from"| node_database
+node_database -->|"queries via pool"| node_neon_postgres
+
+click node_app_shell "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/App.tsx"
+click node_auth_ui "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/Login.tsx"
+click node_teacher_dashboard "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/TeacherDashboard.tsx"
+click node_new_attendance "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/NewAttendance.tsx"
+click node_attendance_session "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/AttendanceSession.tsx"
+click node_manage_students "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/ManageStudents.tsx"
+click node_student_list_view "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/StudentListView.tsx"
+click node_session_details "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/SessionDetails.tsx"
+click node_past_sessions "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/TeacherPastSessions.tsx"
+click node_camera_recognition "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/CameraRecognition.tsx"
+click node_student_capture "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/StudentCapture.tsx"
+click node_face_stream "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/lib/faceStream.ts"
+click node_teacher_location "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/hooks/useTeacherLocation.ts"
+click node_api_client "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/lib/api.ts"
+click node_backend_main "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/main.py"
+click node_auth_service "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/auth.py"
+click node_geofencing_service "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/geofencing.py"
+click node_face_detector "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/face_detector.py"
+click node_face_recognizer "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/face_recognizer.py"
+click node_embeddings_manager "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/embeddings_updation.py"
+click node_liveness_detector "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/liveness_detector.py"
+click node_stream_tracker "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/stream_tracker.py"
+click node_database "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/db.py"
+
+classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
+classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
+classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+class node_app_shell,node_auth_ui,node_teacher_dashboard,node_new_attendance,node_attendance_session,node_manage_students,node_student_list_view,node_session_details,node_past_sessions toneBlue
+class node_camera_recognition,node_student_capture,node_face_stream,node_teacher_location,node_api_client,node_neon_postgres toneAmber
+class node_backend_main,node_auth_service,node_geofencing_service toneMint
+class node_face_detector,node_face_recognizer,node_embeddings_manager,node_liveness_detector,node_stream_tracker toneRose
+class node_database,node_teacher,node_student toneIndigo
+```
 
 ---
 
 ## 🔧 How It Works
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    FBA SYSTEM ARCHITECTURE                       │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐      │
-│  │   Frontend   │◄──►│   Backend    │◄──►│ Neon Postgres│      │
-│  │   (React)    │    │  (FastAPI)   │    │  (Database)  │      │
-│  └──────────────┘    └──────────────┘    └──────────────┘      │
-│         │                   │                                      │
-│         │                   ▼                                      │
-│         │            ┌──────────────┐                            │
-│         │            │  Face Recog  │                            │
-│         │            │   (ONNX)     │                            │
-│         │            └──────────────┘                            │
-│         │                                                        │
-│  ┌──────┴──────┐                                               │
-│  │   Webcam    │──► Face Detection ──► Feature Extraction     │
-│  │  /Camera    │        (YOLO)           (Embedding)           │
-│  └─────────────┘                                               │
-│                                                                  │
-└─────────────────────────────────────────────────────────────────┘
-```
+### Recognition & Anti-Proxy Flow
 
-### Recognition Flow
+1. **Session Creation**: Teacher taps the centered **`+`** button, selects class metadata (`Branch · Year · Division · Subject · Room`), chooses **Teacher Scan** or **Student Link**, and optionally locks GPS coordinates.
+2. **Instant Embedding Cache**: `EmbeddingManager` loads the class's 512-d ArcFace matrix into RAM (`embeddings_updation.py`) for zero-lookup vectorized matching.
+3. **Continuous Class Pan (Teacher Mode)**:
+   - Client probes frame luma, Laplacian sharpness, and inter-frame motion in `<0.5ms` (`faceStream.ts`) before encoding WebP/JPEG frames.
+   - `SCRFD` detects up to 50 faces (`512` sweep profile), `StreamFaceTracker` bypasses ArcFace re-extraction for already-marked students, and NumPy matrix multiplication recognizes all new students in a single pass.
+   - A `Remaining (N)` drawer lets teachers mark any physically occluded student with one tap.
+4. **Student Self-Capture (Student Mode)**:
+   - `deviceFingerprint.ts` computes a deterministic hardware/browser SHA-256 fingerprint (`Canvas` + `WebGL` + hardware traits).
+   - Backend enforces **One Device, One Attendance** across IP address, hardware `device_fingerprint`, and server-set `HttpOnly` cookie (`fba_dev_{session_id}`), defeating DNS changes, mobile hotspot switching, and incognito reloads.
+   - `MiniFASNet-V2` verifies passive liveness before writing to Neon Postgres.
+5. **Active Session Management**: From the **Sessions** tab (`TeacherPastSessions.tsx`), teachers monitor live attendance counts, jump back into scanning, copy student links, end active sessions, delete sessions, or export CSV/PDF reports.
 
-1. **Session Creation**: Teacher creates an attendance session for a specific class.
-2. **Location Capture**: Teacher's precise GPS location (6 decimal places) is stored as the geofence center.
-3. **Mode Selection**:
-   - **Teacher-Led**: Teacher captures students using their device (for quick batch marking).
-   - **Student Self-Capture**: Students mark their own attendance via a secure link (requires valid location).
-4. **Student Enrollment**: Students are pre-enrolled with face descriptors stored in database.
-5. **Live Recognition**: Camera captures faces and sends images to backend.
-6. **Face Detection**: YOLO-based detector identifies face regions.
-7. **Feature Extraction**: Deep learning model generates face embeddings (512-d vectors).
-8. **Similarity Matching**: Cosine similarity compares embeddings against enrolled students.
-9. **Validation**: Checks for:
-   - Face match confidence (> 0.45)
-   - Geolocation (must be within ~15m of teacher)
-   - Device Uniqueness (prevents proxy)
-10. **Attendance Marking**: Matches are recorded in Neon Postgres.
-11. **Real-time Updates**: Frontend displays marked attendance instantly.
+---
+
+## 🚀 Unique Innovations (Built In)
+
+1. **Track-and-Skip Continuous Pan Engine (`StreamFaceTracker`)**: Unlike frame-by-frame attendance apps that recompute heavy ResNet50 embeddings on every frame for already-detected faces, FBA tracks marked faces across panning frames via `12×12` normalized appearance patches + IoU matching so compute focuses strictly on newly visible students.
+2. **Zero-Waste Pre-Encode Frame Gate (`probeVideoFrameMetrics`)**: Motion-blurred frames caused by fast hand movement during a classroom pan are rejected in under half a millisecond *before* full-frame JPEG/WebP compression or network transmission.
+3. **Tri-Layer Anti-Proxy Lock (IP + `HttpOnly` Cookie + Hardware Fingerprint)**: Defeats switching Wi-Fi/cellular DNS, toggling mobile hotspots, clearing `localStorage`, or opening Incognito tabs on the same phone—even before the camera opens.
+4. **Adaptive Indoor Geofencing (`GPS On / Off`)**: Teachers can enforce a tight 10–50m GPS perimeter or disable GPS cleanly for multi-story concrete classrooms or basement labs where GPS signals fail.
+5. **Dual-Mode Hybrid Fallback**: Seamless transition from automated face recognition to `Remaining (N)` one-tap manual verification inside the live camera viewport.
+
+---
+
+## 🔮 What's Next to Come (Roadmap)
+
+Original classroom-first capabilities planned for upcoming releases:
+
+1. **🔊 Ultrasonic Acoustic Classroom Chirp (18.5–20 kHz Room Proof)**: Rotating cryptographically signed near-ultrasonic audio beacons emitted by the teacher's device—inaudible to students, able to reach phones under wooden/steel benches where GPS drifts, and physically attenuated by concrete classroom walls.
+2. **💡 Photonic Screen-Sync Micro-Challenge**: Sub-second synchronized screen color/luminance nonce embedded into student selfie capture to mathematically prove the frame was captured live in-room, blocking pre-recorded video injection or remote WhatsApp photo relays.
+3. **🧑‍🏫 Teacher + Class Anchor Burst Mode**: Optional multi-frame co-presence sweep that captures the instructor alongside the classroom pan for verifiable field trips and outdoor sessions.
+4. **⚡ Client-Side WebGPU / ONNX-Web Face Cropping**: Detecting and cropping tight face chips directly in the browser to cut upload payloads by ~85% on congested campus cellular networks, plus encrypted IndexedDB offline sync queues.
+5. **🕸️ Anti-Proxy Anomaly Graph & ERP/LMS Sync**: Automated flagging of recurring cross-session proxy clusters, impossible location jumps, instant WhatsApp/email absentee digests, and direct Google Classroom / Moodle / college ERP webhooks.
 
 ---
 
@@ -92,42 +205,52 @@
 
 ```
 FBA/
-├── 📂 backend/                    # FastAPI Python Backend
-│   ├── 📄 main.py                 # Main application & API routes
-│   ├── 📄 requirements.txt        # Python dependencies
-│   ├── 📄 add_missing_students.py # Student enrollment script
-│   ├── 📄 sync_students_v2.py     # Student synchronization
-│   ├── 📄 rebuild_students.py     # Database rebuild utility
+├── 📂 backend/                        # FastAPI Python Backend
+│   ├── 📄 main.py                     # REST + WebSocket API & device lock guards
+│   ├── 📄 auth.py                     # JWT auth & bcrypt password hashing
+│   ├── 📄 db.py                       # Neon Postgres connection & pool wrapper
+│   ├── 📄 requirements.txt            # Python dependencies
+│   ├── 📄 Dockerfile                  # Container image config
 │   └── 📂 services/
-│       ├── 📄 face_detector.py   # YOLO face detection
-│       ├── 📄 face_recognizer.py # Embedding extraction & matching
-│       └── 📄 embeddings_updation.py # Cache management
+│       ├── 📄 face_detector.py        # Vectorized SCRFD detector (320 / 512 / 640)
+│       ├── 📄 face_recognizer.py      # ArcFace w600k_r50 embedding extractor
+│       ├── 📄 stream_tracker.py       # Fast 12x12 patch tracker for continuous pan
+│       ├── 📄 liveness_detector.py    # MiniFASNet-V2 ONNX passive anti-spoofing
+│       ├── 📄 geofencing.py           # Haversine classroom perimeter check
+│       └── 📄 embeddings_updation.py  # In-memory session embedding matrix cache
 │
-├── 📂 frontend/                   # React TypeScript Frontend
-│   ├── 📄 package.json            # Node.js dependencies
-│   ├── 📄 vite.config.ts          # Vite configuration
-│   ├── 📄 tailwind.config.ts      # Tailwind CSS config
-│   ├── 📂 src/
-│   │   ├── 📂 pages/              # Page components
-│   │   │   ├── 📄 Index.tsx       # Landing page
-│   │   │   ├── 📄 Login.tsx       # Authentication
-│   │   │   ├── 📄 Signup.tsx      # User registration
-│   │   │   ├── 📄 TeacherDashboard.tsx  # Teacher home
-│   │   │   ├── 📄 NewAttendance.tsx     # Create session
-│   │   │   ├── 📄 AttendanceSession.tsx # Camera interface
-│   │   │   ├── 📄 CameraRecognition.tsx # Face detection UI
-│   │   │   ├── 📄 SessionDetails.tsx    # View attendance
-│   │   │   ├── 📄 TeacherPastSessions.tsx # Session history
-│   │   │   └── 📄 StudentListView.tsx   # Student management
-│   │   └── 📂 components/         # Reusable UI components
-│   └── 📂 public/                 # Static assets
+├── 📂 frontend/                       # React TypeScript + Vite SPA
+│   ├── 📄 package.json
+│   ├── 📄 vite.config.ts
+│   ├── 📄 tailwind.config.ts
+│   ├── 📂 tests/                      # Frontend pure-logic unit tests
+│   └── 📂 src/
+│       ├── 📂 lib/
+│       │   ├── 📄 api.ts              # Authenticated fetch wrapper
+│       │   ├── 📄 faceStream.ts       # Sharpness/motion gating & bbox projection
+│       │   ├── 📄 deviceFingerprint.ts# Canvas + WebGL SHA-256 fingerprint
+│       │   ├── 📄 geofence.ts         # Geofence & query-param builders
+│       │   └── 📄 classroomValidation.ts
+│       ├── 📂 components/
+│       │   └── 📄 MobileBottomNav.tsx # 5-slot nav with centered larger (+) trigger
+│       └── 📂 pages/
+│           ├── 📄 Index.tsx
+│           ├── 📄 Login.tsx / Signup.tsx
+│           ├── 📄 TeacherDashboard.tsx
+│           ├── 📄 NewAttendance.tsx
+│           ├── 📄 AttendanceSession.tsx
+│           ├── 📄 CameraRecognition.tsx
+│           ├── 📄 TeacherPastSessions.tsx  # Active & Past Sessions Manager
+│           ├── 📄 SessionDetails.tsx
+│           ├── 📄 ManageStudents.tsx       # Students, Roll Nos & Subjects
+│           ├── 📄 StudentCapture.tsx       # Student Self-Capture + Anti-Proxy
+│           ├── 📄 StudentListView.tsx
+│           └── 📄 NiceTry.tsx
 │
-├── 📂 student_faces/              # Student photo storage
-└── 📄 neon_schema.sql            # Neon Postgres database schema
-├── 📄 start-fba.bat              # Windows startup script
-├── 📄 run-backend.bat            # Backend startup
-├── 📄 run-frontend.bat           # Frontend startup
-└── 📄 README.md                   # This file
+├── 📂 tests/                          # Unit tests (node:test via tsx)
+├── 📄 neon_schema.sql                 # Neon Postgres schema & indexes
+├── 📄 Technical_Report.md             # Full architecture, KPIs & business report
+└── 📄 README.md                       # Project documentation
 ```
 
 ---
@@ -164,16 +287,13 @@ cd fba-attendance
 ### Step 2: Neon Postgres Setup
 
 1. **Create a new project** on [Neon](https://neon.tech)
-2. **Get your credentials** from Project Settings → API:
-   - `SUPABASE_URL` (e.g., `https://xxxxxxxx.supabase.co`)
-   - `SUPABASE_ANON_KEY` (public key)
-   - `SUPABASE_SERVICE_ROLE_KEY` (secret key)
+2. **Copy your connection strings** from Neon Console → Connection Details:
+   - `DATABASE_URL` (direct PostgreSQL connection string with `?sslmode=require`)
+   - `DATABASE_URL_POOLED` (optional Neon pooled endpoint)
+3. **Initialize the database schema** using `neon_schema.sql`:
 
-3. **Initialize the database** by running the SQL schema:
-
-```sql
--- Open SQL Editor in Supabase Dashboard
--- Copy contents from supabase_schema.sql and execute
+```bash
+psql "$DATABASE_URL" -f neon_schema.sql
 ```
 
 ### Step 3: Backend Setup
@@ -425,65 +545,38 @@ After production deployment, access the system on mobile devices:
 #### 1. Creating an Attendance Session
 
 1. **Login** with your teacher credentials at `/login`
-2. Navigate to **"New Attendance"** from the dashboard
-3. Fill in session details:
-   - **Branch**: COMPUTER, IT, etc.
-   - **Year**: FE, SE, TE, BE
-   - **Division**: A, B, C
-   - **Subject**: Select from dropdown or enter custom
-   - **Classroom**: Room number (101-1110)
-4. **Select Capture Mode**:
-   - **Teacher Mode**: You scan students using your device.
-   - **Student Mode**: Generate a QR code for students to scan and mark their own attendance.
-5. **Start Session**: The session begins, and your location is locked as the class center.
+2. Tap the centered **`+` (New)** button in the bottom bar or **"Take Attendance"** on the dashboard
+3. Fill in session details (`Branch`, `Year`, `Division`, `Subject`, `Classroom 301–1110`)
+4. **Select Capture Mode & GPS Policy**:
+   - **Teacher Scan**: Continuous rear-camera class pan (`Class Pan` / `Deep Room` / `Close-Up`)
+   - **Student Self-Capture**: Share a session QR/link with optional teacher-anchored GPS geofence (`GPS On` or `GPS Off`)
 
-#### 2. Student Self-Capture (New)
+#### 2. Managing Active & Past Sessions
 
-If you select "Student Mode":
-1. A QR code is displayed on your screen.
-2. Students scan the QR code with their phones.
-3. They are redirected to a secure capture page.
-4. Their location is validated against your (teacher's) location (within ~15m).
-5. They capture their face to mark attendance.
+1. Open the **Sessions** tab from the bottom navigation bar or Dashboard
+2. Switch between **All**, **Active**, and **Completed** session filters with live attendance counts
+3. On any **Active** session card, take instant action:
+   - **Manage**: Open the live session control console
+   - **Scan Class** / **Copy Link**: Jump directly into continuous scanning or copy the student check-in URL
+   - **End Session**: Close the session immediately (`PATCH /sessions/{id}`)
+   - **Delete**: Permanently remove a session and its records
 
-#### 3. Monitoring Attendance
+#### 3. Exporting Reports
 
-1. Go to **"Session Details"** page.
-2. View real-time attendance updates
-3. See total count of students marked present
-4. Check individual student details
-
-#### 3. Ending a Session
-
-1. Click **"End Session"** button when class is complete
-2. Session will be archived automatically
-3. Export attendance report if needed
-
-#### 4. Exporting Reports
-
-1. Navigate to **"Past Sessions"**
-2. Select a completed session
-3. Click **"Export"** button
-4. Choose format:
-   - **CSV**: For Excel/spreadsheet analysis
-   - **PDF**: For official records
+1. Select any session in **Sessions** to open **Session Details**
+2. Click **Export** and choose **CSV** (spreadsheets) or **PDF** (official sheets)
 
 ---
 
 ### For Students
 
-#### 1. Accessing the Session
+#### 1. Accessing & Verifying Attendance
 
-1. **Scan QR Code**: Use your phone camera to scan the QR code displayed by the teacher.
-2. **Open Link**: Or use the direct link shared by the teacher.
-3. **Allow Permissions**: Grant camera and location access when prompted.
-
-#### 2. Marking Attendance
-
-1. **Location Check**: The system verifies you are within range of the classroom.
-2. **Face Capture**: Position your face within the frame.
-3. **Auto-Mark**: The system detects your face, verifies your identity, and marks you present.
-4. **One-Device Check**: You cannot mark attendance for others using the same device.
+1. **Open the Session Link / QR Code** shared by your teacher
+2. **Enter Roll Number** — verified against enrolled class records and device lock *before* opening the camera
+3. **Location Check (if enabled)**: Verifies classroom radius; skipped automatically if the teacher chose `GPS Off`
+4. **Auto Face & Liveness Scan**: `MiniFASNet-V2` + ArcFace confirms you are live and enrolled without extra clicks
+5. **Tri-Layer Device Lock**: IP, `HttpOnly` cookie, and SHA-256 hardware fingerprint ensure one phone marks only one student per session
 
 ---
 
@@ -491,9 +584,9 @@ If you select "Student Mode":
 
 | Mode | Description | Best For |
 |------|-------------|----------|
-| 🤳 **Student Self-Capture** | Students mark their own attendance via QR/Link | Large classes, quick entry |
-| 👨‍🏫 **Teacher-Led Capture** | Teacher scans students one by one | Controlled environments, labs |
-| 📍 **Geofenced Entry** | Requires being physically present in class | Preventing proxy attendance |
+| 🎥 **Continuous Class Pan** | Teacher sweeps the rear camera across rows (~120–200ms/frame) | 10–30 second full-class roll calls |
+| 🤳 **Student Self-Capture** | Students verify on their own phone with hardware lock & liveness | Large lecture halls & parallel check-in |
+| 📍 **Optional Geofenced Entry** | Teacher-anchored 10–50m GPS perimeter (`GPS On / Off`) | Preventing remote proxies outdoors or allowing indoor labs |
 
 ---
 

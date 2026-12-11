@@ -6,6 +6,7 @@ import base64
 import logging
 import io
 import asyncio
+import hashlib
 import pandas as pd
 from datetime import datetime, timezone, timedelta
 from contextlib import asynccontextmanager
@@ -232,11 +233,23 @@ def perform_db_cleanup_and_dedup(database: Database):
         logger.warning(f"Database cleanup encountered non-fatal error: {e}")
 
 
-def ensure_default_metadata_and_be_subjects(database: Database):
-    """Seed academic years, branches, divisions, and Mumbai University BE Semester 8 subjects, and run cleanup/dedup."""
+_default_metadata_ready = False
+
+
+def ensure_default_metadata_and_be_subjects(database: Database, force: bool = False):
+    """Seed academic years, branches, divisions, schema columns, and BE Semester 8 subjects without wiping attendance/sessions."""
+    global _default_metadata_ready
+    if _default_metadata_ready and not force:
+        return
     try:
-        # Run cleanup of duplicate tables, duplicate student rows, and historic records first
-        perform_db_cleanup_and_dedup(database)
+        # Ensure persistent device_fingerprint column exists for anti-proxy enforcement
+        database.execute("ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS device_fingerprint TEXT;")
+
+        # Safely unify legacy COMPUTER branch into COMPS without deleting sessions or attendance
+        database.execute("INSERT INTO branches (name) VALUES ('COMPS') ON CONFLICT (name) DO NOTHING;")
+        database.execute("UPDATE students SET branch = 'COMPS' WHERE branch ILIKE 'COMPUTER';")
+        database.execute("UPDATE subjects SET branch = 'COMPS' WHERE branch ILIKE 'COMPUTER';")
+        database.execute("DELETE FROM branches WHERE name ILIKE 'COMPUTER';")
 
         # Ensure academic years FE, SE, TE, BE exist
         for yr in ["FE", "SE", "TE", "BE"]:
@@ -269,7 +282,8 @@ def ensure_default_metadata_and_be_subjects(database: Database):
                 """,
                 (code, name, branch, year, sem),
             )
-        logger.info("Default metadata and BE Sem 8 subjects verified and seeded.")
+        _default_metadata_ready = True
+        logger.info("Default metadata, anti-proxy schema, and BE Sem 8 subjects verified.")
     except Exception as e:
         logger.warning(f"Metadata auto-seeding encountered non-fatal error: {e}")
 
@@ -305,6 +319,18 @@ async def retry_init():
         return {"message": "Initialization retrying..."}
     return {"message": f"Initialization status is {init_status}"}
 
+def _parse_utc_datetime(val: Any) -> Optional[datetime]:
+    if not val:
+        return None
+    if isinstance(val, datetime):
+        return val if val.tzinfo is not None else val.replace(tzinfo=timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(val).replace('Z', '+00:00'))
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
 async def check_session_validity(session_id: str):
     """
     Checks if a session is valid (active and < 1 hour old).
@@ -320,17 +346,16 @@ async def check_session_validity(session_id: str):
             return session
 
         # Check time limit (1 hour)
-        created_at_str = session.get("created_at")
-        if created_at_str:
-            created_at = datetime.fromisoformat(created_at_str.replace('Z', '+00:00'))
+        created_at = _parse_utc_datetime(session.get("created_at"))
+        if created_at:
             now = datetime.now(timezone.utc)
-
             if now - created_at > timedelta(hours=1):
-                logger.info(f"Session {session_id} expired (created at {created_at_str}). Closing it.")
+                logger.info(f"Session {session_id} expired (created at {created_at}). Closing it.")
                 db.execute("UPDATE sessions SET status = 'completed' WHERE id = %s", (session_id,))
                 session["status"] = "completed"
                 if embedding_manager:
                     embedding_manager.clear_cache(session_id)
+                stream_tracker.clear(session_id)
 
         return session
     except Exception as e:
@@ -797,21 +822,30 @@ async def clear_session_cache(session_id: str):
 
 @app.get("/sessions")
 async def get_sessions():
-    """Fetch all sessions sorted by created_at"""
+    """Fetch all sessions sorted by created_at with attendance counts"""
     try:
-        sessions = db.fetch_all("SELECT * FROM sessions ORDER BY created_at DESC")
+        sessions = db.fetch_all(
+            """
+            SELECT s.*, COALESCE(COUNT(ar.id), 0)::int AS attendance_count
+            FROM sessions s
+            LEFT JOIN attendance_records ar ON ar.session_id = s.id
+            GROUP BY s.id
+            ORDER BY s.created_at DESC
+            """
+        )
 
         # Auto-close expired sessions
         now = datetime.now(timezone.utc)
         for session in sessions:
             if session.get("status") == "active":
-                created_at_str = session.get("created_at")
-                if created_at_str:
-                    created_at = datetime.fromisoformat(created_at_str.replace('Z', '+00:00'))
-                    if now - created_at > timedelta(hours=1):
-                        logger.info(f"Closing expired session {session['id']} during fetch")
-                        db.execute("UPDATE sessions SET status = 'completed' WHERE id = %s", (session["id"],))
-                        session["status"] = "completed"
+                created_at = _parse_utc_datetime(session.get("created_at"))
+                if created_at and (now - created_at > timedelta(hours=1)):
+                    logger.info(f"Closing expired session {session['id']} during fetch")
+                    db.execute("UPDATE sessions SET status = 'completed' WHERE id = %s", (session["id"],))
+                    session["status"] = "completed"
+                    if embedding_manager:
+                        embedding_manager.clear_cache(session["id"])
+                    stream_tracker.clear(session["id"])
 
         return sessions
     except Exception as e:
@@ -1037,8 +1071,10 @@ async def student_self_capture(
     session_id: str,
     roll_number: str,
     request: Request,
+    response: Response,
     student_lat: Optional[float] = None,
     student_lon: Optional[float] = None,
+    device_fp: Optional[str] = None,
     file: UploadFile = File(...),
     liveness_challenge: Optional[str] = "blink"
 ):
@@ -1076,16 +1112,14 @@ async def student_self_capture(
                 detail="This session is not configured for student self-capture mode"
             )
         
-        # Check IP attendance (One Device One Attendance)
+        # Check IP + hardware fingerprint + HttpOnly cookie (One Device One Attendance)
         client_ip = _get_client_ip(request)
-        ip_check = db.fetch_one(
-            "SELECT id FROM attendance_records WHERE session_id = %s AND ip_address = %s",
-            (session_id, client_ip),
-        )
-        if ip_check:
+        resolved_fp = _resolve_device_fp(session_id, request.headers, request.cookies, device_fp)
+        existing_dev = _find_existing_device_attendance(session_id, client_ip, resolved_fp)
+        if existing_dev:
             return {
                 "success": False,
-                "error": "IP already marked",
+                "error": "Device already marked",
                 "already_marked": True,
                 "message": "Attendance already marked from this device"
             }
@@ -1320,15 +1354,15 @@ async def student_self_capture(
             logger.error(f"Liveness detection failed: {e}")
             # Continue anyway - liveness is a bonus check
         
-        # 11. Mark attendance
+        # 11. Mark attendance with client IP + device_fingerprint
         mark_row = db.execute_returning(
             """
             INSERT INTO attendance_records (
                 session_id, student_id, liveness_verified, location_verified,
                 student_latitude, student_longitude, distance_from_classroom,
-                verification_method, ip_address
+                verification_method, ip_address, device_fingerprint
             )
-            VALUES (%s, %s, TRUE, %s, %s, %s, %s, 'student_self_capture', %s)
+            VALUES (%s, %s, TRUE, %s, %s, %s, %s, 'student_self_capture', %s, %s)
             RETURNING id
             """,
             (
@@ -1338,16 +1372,17 @@ async def student_self_capture(
                 student_lat,
                 student_lon,
                 distance_from_classroom,
-                _get_client_ip(request),
+                client_ip,
+                resolved_fp,
             ),
         )
 
         if not mark_row:
             raise HTTPException(status_code=500, detail="Failed to mark attendance")
         
-        # Track this device to prevent multiple submissions
-        device_id = _get_device_fingerprint(request)
-        _mark_device_attendance(session_id, device_id, student["name"], roll_number)
+        # Track this device to prevent multiple submissions + set HttpOnly cookie
+        _mark_device_attendance(session_id, resolved_fp, student["name"], roll_number)
+        _set_device_cookie(response, session_id, resolved_fp)
         
         return {
             "success": True,
@@ -1454,17 +1489,15 @@ def _validate_student_context(
     student_lon: Optional[float],
     student_accuracy: Optional[float],
     client_ip: str,
+    device_fp: Optional[str] = None,
 ):
-    ip_check = db.fetch_one(
-        "SELECT id FROM attendance_records WHERE session_id = %s AND ip_address = %s",
-        (session_id, client_ip),
-    )
-    if ip_check:
+    existing = _find_existing_device_attendance(session_id, client_ip, device_fp)
+    if existing:
         return {
             "ok": False,
             "response": {
                 "success": False,
-                "error": "IP already marked",
+                "error": "Device already marked",
                 "already_marked": True,
                 "message": "Attendance already marked from this device",
             },
@@ -1480,6 +1513,7 @@ def _persist_student_mark_sync(
     distance_from_classroom: Optional[float],
     location_verified: bool,
     client_ip: str,
+    device_fp: Optional[str] = None,
 ) -> Dict[str, Any]:
     try:
         mark_row = db.execute_returning(
@@ -1487,9 +1521,9 @@ def _persist_student_mark_sync(
             INSERT INTO attendance_records (
                 session_id, student_id, liveness_verified, location_verified,
                 student_latitude, student_longitude, distance_from_classroom,
-                verification_method, ip_address
+                verification_method, ip_address, device_fingerprint
             )
-            VALUES (%s, %s, TRUE, %s, %s, %s, %s, 'student_self_capture_auto', %s)
+            VALUES (%s, %s, TRUE, %s, %s, %s, %s, 'student_self_capture_auto', %s, %s)
             RETURNING id
             """,
             (
@@ -1500,6 +1534,7 @@ def _persist_student_mark_sync(
                 student_lon,
                 distance_from_classroom,
                 client_ip,
+                device_fp,
             ),
         )
         return {"ok": bool(mark_row), "already_marked": False}
@@ -1518,6 +1553,7 @@ async def _prepare_student_verification(
     student_lon: Optional[float],
     student_accuracy: Optional[float],
     client_ip: str,
+    device_fp: Optional[str] = None,
 ):
     session = await check_session_validity(session_id)
     if not session:
@@ -1533,6 +1569,7 @@ async def _prepare_student_verification(
         student_lon,
         student_accuracy,
         client_ip,
+        device_fp,
     )
     if not ip_res["ok"]:
         return ip_res
@@ -1627,10 +1664,12 @@ async def student_recognize(
     session_id: str,
     roll_number: str,
     request: Request,
+    response: Response,
     file: UploadFile = File(...),
     student_lat: Optional[float] = None,
     student_lon: Optional[float] = None,
     student_accuracy: Optional[float] = None,
+    device_fp: Optional[str] = None,
 ):
     """
     Fast face recognition + passive anti-spoofing for a specific student.
@@ -1645,8 +1684,9 @@ async def student_recognize(
 
     try:
         client_ip = _get_client_ip(request)
+        resolved_fp = _resolve_device_fp(session_id, request.headers, request.cookies, device_fp)
         prep = await _prepare_student_verification(
-            session_id, roll_number, student_lat, student_lon, student_accuracy, client_ip
+            session_id, roll_number, student_lat, student_lon, student_accuracy, client_ip, resolved_fp
         )
         if not prep["ok"]:
             return prep["response"]
@@ -1672,6 +1712,7 @@ async def student_recognize(
             prep["distance_from_classroom"],
             prep["location_verified"],
             client_ip,
+            resolved_fp,
         )
         if not db_res["ok"]:
             return {
@@ -1684,8 +1725,8 @@ async def student_recognize(
                 "message": "Face matched but attendance recording failed",
             }
 
-        device_id = _get_device_fingerprint(request)
-        _mark_device_attendance(session_id, device_id, student_data["name"], roll_number)
+        _mark_device_attendance(session_id, resolved_fp, student_data["name"], roll_number)
+        _set_device_cookie(response, session_id, resolved_fp)
         embedding_manager.mark_cached(session_id, student_id)
 
         return {
@@ -1716,6 +1757,7 @@ async def ws_student_recognize(
     student_lat: Optional[float] = None,
     student_lon: Optional[float] = None,
     student_accuracy: Optional[float] = None,
+    device_fp: Optional[str] = None,
 ):
     await websocket.accept()
     if not recognizer or not detector or not embedding_manager:
@@ -1730,11 +1772,10 @@ async def ws_student_recognize(
 
     forwarded = websocket.headers.get("x-forwarded-for")
     client_ip = forwarded.split(",")[0].strip() if forwarded else (websocket.client.host if websocket.client else "unknown")
-    user_agent = websocket.headers.get("user-agent", "")
-    device_id = f"{client_ip}:{hash(user_agent) % 10000000}"
+    resolved_fp = _resolve_device_fp(session_id, websocket.headers, websocket.cookies, device_fp)
 
     prep = await _prepare_student_verification(
-        session_id, roll_number, student_lat, student_lon, student_accuracy, client_ip
+        session_id, roll_number, student_lat, student_lon, student_accuracy, client_ip, resolved_fp
     )
     if not prep["ok"]:
         await websocket.send_json(prep["response"])
@@ -1774,6 +1815,7 @@ async def ws_student_recognize(
                 prep["distance_from_classroom"],
                 prep["location_verified"],
                 client_ip,
+                resolved_fp,
             )
             if not db_res["ok"]:
                 await websocket.send_json({
@@ -1787,7 +1829,7 @@ async def ws_student_recognize(
                 })
                 continue
 
-            _mark_device_attendance(session_id, device_id, student_data["name"], roll_number)
+            _mark_device_attendance(session_id, resolved_fp, student_data["name"], roll_number)
             embedding_manager.mark_cached(session_id, student_id)
 
             await websocket.send_json({
@@ -2069,115 +2111,162 @@ def _get_client_ip(request: Request) -> str:
     # Fallback to direct connection IP
     return request.client.host if request.client else "unknown"
 
-def _get_device_fingerprint(request: Request) -> str:
-    """Generate a device fingerprint from request headers"""
-    user_agent = request.headers.get("user-agent", "")
-    ip = _get_client_ip(request)
-    # Combine IP and user agent for a simple fingerprint
-    return f"{ip}:{hash(user_agent) % 10000000}"
+def _device_cookie_name(session_id: str) -> str:
+    safe_id = "".join(ch for ch in str(session_id) if ch.isalnum() or ch in ("-", "_"))[:40]
+    return f"fba_dev_{safe_id}"
+
+
+def _resolve_device_fp(
+    session_id: str,
+    headers: Any,
+    cookies: Any,
+    explicit_fp: Optional[str] = None,
+) -> str:
+    """Resolve persistent hardware/cookie fingerprint across IP, DNS, and incognito changes."""
+    cookie_val = cookies.get(_device_cookie_name(session_id)) if cookies else None
+    header_fp = headers.get("x-device-fp") if headers else None
+    fp = (explicit_fp or header_fp or cookie_val or "").strip()
+    if fp:
+        return fp[:128]
+    forwarded = headers.get("x-forwarded-for") if headers else None
+    client_ip = forwarded.split(",")[0].strip() if forwarded else "unknown"
+    user_agent = headers.get("user-agent", "") if headers else ""
+    return hashlib.sha256(f"{client_ip}:{user_agent}".encode("utf-8")).hexdigest()[:32]
+
+
+def _set_device_cookie(response: Optional[Response], session_id: str, device_fp: str):
+    if response is None or not device_fp:
+        return
+    try:
+        response.set_cookie(
+            key=_device_cookie_name(session_id),
+            value=device_fp,
+            max_age=86400,
+            httponly=True,
+            samesite="lax",
+            secure=False,
+        )
+    except Exception as cookie_err:
+        logger.debug(f"Could not set device cookie: {cookie_err}")
+
+
+def _find_existing_device_attendance(
+    session_id: str,
+    client_ip: str,
+    device_fp: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    try:
+        if device_fp:
+            record = db.fetch_one(
+                """
+                SELECT ar.student_id, ar.created_at, s.name, s.roll_no
+                FROM attendance_records ar
+                LEFT JOIN students s ON s.id = ar.student_id
+                WHERE ar.session_id = %s AND (ar.ip_address = %s OR ar.device_fingerprint = %s)
+                LIMIT 1
+                """,
+                (session_id, client_ip, device_fp),
+            )
+        else:
+            record = db.fetch_one(
+                """
+                SELECT ar.student_id, ar.created_at, s.name, s.roll_no
+                FROM attendance_records ar
+                LEFT JOIN students s ON s.id = ar.student_id
+                WHERE ar.session_id = %s AND ar.ip_address = %s
+                LIMIT 1
+                """,
+                (session_id, client_ip),
+            )
+        if record:
+            return {
+                "student_name": record.get("name") or "Unknown",
+                "roll_number": record.get("roll_no") or "Unknown",
+                "marked_at": record.get("created_at"),
+            }
+    except Exception as db_err:
+        logger.debug(f"Device lookup fallback after query error: {db_err}")
+
+    session_tracking = _attendance_tracking.get(session_id, {})
+    if device_fp and device_fp in session_tracking and session_tracking[device_fp].get("marked"):
+        d = session_tracking[device_fp]
+        return {
+            "student_name": d.get("student_name") or "Unknown",
+            "roll_number": d.get("roll_number") or "Unknown",
+            "marked_at": d.get("timestamp"),
+        }
+    return None
+
 
 @app.get("/check-attendance-status/{session_id}")
-async def check_attendance_status(session_id: str, request: Request):
+async def check_attendance_status(
+    session_id: str,
+    request: Request,
+    device_fp: Optional[str] = None,
+):
     """
-    Check if this device/browser has already marked attendance for this session.
-    Used in production to prevent multiple submissions from the same device.
+    Check if this device/browser has already marked attendance for this session
+    via IP, persistent hardware fingerprint, or HttpOnly cookie.
     """
     try:
-        # Check if session exists and is active
         session = await check_session_validity(session_id)
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
-        
-        # Get client IP
+
         client_ip = _get_client_ip(request)
-        
-        # Check database for this IP in this session
-        # This is the primary check for "One Device One Attendance"
-        ip_record = db.fetch_one(
-            """
-            SELECT ar.student_id, ar.created_at, s.name, s.roll_no
-            FROM attendance_records ar
-            LEFT JOIN students s ON s.id = ar.student_id
-            WHERE ar.session_id = %s AND ar.ip_address = %s
-            LIMIT 1
-            """,
-            (session_id, client_ip),
-        )
+        resolved_fp = _resolve_device_fp(session_id, request.headers, request.cookies, device_fp)
+        existing = _find_existing_device_attendance(session_id, client_ip, resolved_fp)
 
-        if ip_record:
+        if existing:
             return {
                 "already_marked": True,
-                "student_name": ip_record.get("name") or "Unknown",
-                "roll_number": ip_record.get("roll_no") or "Unknown",
-                "marked_at": ip_record.get("created_at"),
-                "message": "Attendance already marked from this device (IP check)"
+                "student_name": existing["student_name"],
+                "roll_number": existing["roll_number"],
+                "marked_at": existing["marked_at"],
+                "message": "Attendance already marked from this device",
             }
 
-        # Get device fingerprint (fallback for same IP different browser scenarios if needed, 
-        # though IP check covers most "same device" cases)
-        device_id = _get_device_fingerprint(request)
-        
-        # Check if this device has already marked attendance (in-memory cache)
-        session_tracking = _attendance_tracking.get(session_id, {})
-        device_data = session_tracking.get(device_id)
-        
-        if device_data and device_data.get("marked"):
-            return {
-                "already_marked": True,
-                "student_name": device_data.get("student_name"),
-                "roll_number": device_data.get("roll_number"),
-                "marked_at": device_data.get("timestamp"),
-                "message": "Attendance already marked from this device"
-            }
-        
         return {
             "already_marked": False,
-            "message": "No attendance marked yet from this device"
+            "message": "No attendance marked yet from this device",
         }
-        
     except HTTPException:
         raise
     except Exception as e:
         logger.exception(f"Error checking attendance status for session {session_id}")
-        # Fail open if DB error, or fail closed? 
-        # For security, better to log error and allow unless confirmed bad.
-        # But if table column is missing, this will error out.
-        # We'll return False but log exception.
         return {
             "already_marked": False,
-            "error": str(e)
+            "error": str(e),
         }
 
+
 @app.get("/check-roll-attendance/{session_id}/{roll_number}")
-async def check_roll_attendance(session_id: str, roll_number: str, request: Request):
+async def check_roll_attendance(
+    session_id: str,
+    roll_number: str,
+    request: Request,
+    device_fp: Optional[str] = None,
+):
     """
-    Check if a specific roll number has already marked attendance.
-    Also prevents the same device from marking attendance with different roll numbers.
+    Check if a specific roll number or this hardware device/IP has already marked attendance.
     """
     try:
-        # Get device fingerprint
-        device_id = _get_device_fingerprint(request)
-        
-        # Check device tracking first
-        session_tracking = _attendance_tracking.get(session_id, {})
-        device_data = session_tracking.get(device_id)
-        
-        if device_data and device_data.get("marked"):
-            # Device already marked attendance (even with different roll number)
+        client_ip = _get_client_ip(request)
+        resolved_fp = _resolve_device_fp(session_id, request.headers, request.cookies, device_fp)
+        existing_dev = _find_existing_device_attendance(session_id, client_ip, resolved_fp)
+        if existing_dev:
             return {
                 "already_marked": True,
-                "student_name": device_data.get("student_name"),
-                "roll_number": device_data.get("roll_number"),
-                "marked_at": device_data.get("timestamp"),
-                "message": "Attendance already marked from this device"
+                "student_name": existing_dev["student_name"],
+                "roll_number": existing_dev["roll_number"],
+                "marked_at": existing_dev["marked_at"],
+                "message": "Attendance already marked from this device",
             }
-        
-        # Check if this specific roll number already marked attendance
+
         session = await check_session_validity(session_id)
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
-        
-        # Get student by roll number
+
         student = db.fetch_one(
             """
             SELECT id, name, roll_no FROM students
@@ -2190,24 +2279,21 @@ async def check_roll_attendance(session_id: str, roll_number: str, request: Requ
             return {
                 "already_marked": False,
                 "student_exists": False,
-                "message": "Student not found"
+                "message": "Student not found",
             }
 
         student_id = student["id"]
-
-        # Check if attendance record exists
         existing = db.fetch_one(
             "SELECT created_at FROM attendance_records WHERE session_id = %s AND student_id = %s",
             (session_id, student_id),
         )
-
         if existing:
             return {
                 "already_marked": True,
                 "student_name": student["name"],
                 "roll_number": student["roll_no"],
                 "marked_at": existing.get("created_at"),
-                "message": "Attendance already marked for this roll number"
+                "message": "Attendance already marked for this roll number",
             }
 
         return {
@@ -2215,25 +2301,25 @@ async def check_roll_attendance(session_id: str, roll_number: str, request: Requ
             "student_exists": True,
             "student_name": student["name"],
             "roll_number": student["roll_no"],
-            "message": "Ready to mark attendance"
+            "message": "Ready to mark attendance",
         }
-        
     except HTTPException:
         raise
     except Exception as e:
         logger.exception(f"Error checking roll attendance for session {session_id}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 def _mark_device_attendance(session_id: str, device_id: str, student_name: str, roll_number: str):
     """Helper function to mark attendance in memory tracking"""
     if session_id not in _attendance_tracking:
         _attendance_tracking[session_id] = {}
-    
+
     _attendance_tracking[session_id][device_id] = {
         "marked": True,
         "student_name": student_name,
         "roll_number": roll_number,
-        "timestamp": datetime.now(timezone.utc).isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 # ============================================================================
@@ -2480,10 +2566,32 @@ async def update_session_by_id(
     if not updated:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    if payload.status == "completed" and embedding_manager:
-        embedding_manager.clear_cache(session_id)
+    if payload.status == "completed":
+        if embedding_manager:
+            embedding_manager.clear_cache(session_id)
+        stream_tracker.clear(session_id)
 
     return updated
+
+
+@app.delete("/sessions/{session_id}")
+async def delete_session_by_id(
+    session_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Delete an attendance session and its attendance records."""
+    existing = db.fetch_one("SELECT id FROM sessions WHERE id = %s", (session_id,))
+    if not existing:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    db.execute("DELETE FROM attendance_records WHERE session_id = %s", (session_id,))
+    db.execute("DELETE FROM sessions WHERE id = %s", (session_id,))
+    _attendance_tracking.pop(session_id, None)
+    if embedding_manager:
+        embedding_manager.clear_cache(session_id)
+    stream_tracker.clear(session_id)
+
+    return {"success": True, "session_id": session_id, "message": "Session deleted"}
 
 
 @app.get("/sessions/{session_id}/students")

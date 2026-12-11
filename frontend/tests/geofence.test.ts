@@ -47,9 +47,13 @@ test("geofencing defaults to enabled when session is undefined or fields omitted
 test("buildStudentRecognizeQuery omits coordinates when location is null", () => {
   assert.equal(buildStudentRecognizeQuery(null), "");
   assert.equal(buildStudentRecognizeQuery(undefined), "");
+  assert.equal(
+    buildStudentRecognizeQuery(null, "abc123fp"),
+    "device_fp=abc123fp"
+  );
 });
 
-test("buildStudentRecognizeQuery serializes coordinates and accuracy when provided", () => {
+test("buildStudentRecognizeQuery serializes coordinates, accuracy, and device_fp when provided", () => {
   assert.equal(
     buildStudentRecognizeQuery({ lat: 19.12345, lon: 72.98765 }),
     "student_lat=19.12345&student_lon=72.98765"
@@ -57,5 +61,9 @@ test("buildStudentRecognizeQuery serializes coordinates and accuracy when provid
   assert.equal(
     buildStudentRecognizeQuery({ lat: 19.12345, lon: 72.98765, accuracy: 12 }),
     "student_lat=19.12345&student_lon=72.98765&student_accuracy=12"
+  );
+  assert.equal(
+    buildStudentRecognizeQuery({ lat: 19.12345, lon: 72.98765, accuracy: 12 }, "hw9988"),
+    "student_lat=19.12345&student_lon=72.98765&student_accuracy=12&device_fp=hw9988"
   );
 });
