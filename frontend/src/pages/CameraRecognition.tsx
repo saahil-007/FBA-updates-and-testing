@@ -11,6 +11,15 @@ import {
   shouldDispatchFrame,
   TeacherScanPreset,
 } from "@/lib/faceStream";
+import {
+  CLASSROOM_SECTOR_ORDER,
+  createInitialPanCoachState,
+  getDetectionCalloutLabel,
+  inferDetectionQuality,
+  recordPanBlurSkip,
+  updatePanCoachFromFrame,
+  type PanCoachState,
+} from "@/lib/panCoach";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +44,13 @@ import {
   Pause,
   Play,
   ScanLine,
+  ArrowLeft,
+  ArrowRight,
+  Crosshair,
+  ZoomIn,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
 } from "lucide-react";
 
 import { API_URL } from "@/config";
@@ -61,7 +77,8 @@ const CameraRecognition = () => {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
   const [scanPreset, setScanPreset] = useState<TeacherScanPreset>("sweep");
-  const [panHint, setPanHint] = useState<string>("Pan steadily left to right across the class");
+  const [panCoach, setPanCoach] = useState<PanCoachState>(() => createInitialPanCoachState());
+  const [showCoverageMap, setShowCoverageMap] = useState(true);
 
   const [isTeacher, setIsTeacher] = useState(false);
   const [totalStudents, setTotalStudents] = useState<number>(0);
@@ -87,15 +104,25 @@ const CameraRecognition = () => {
   const wsErrorCountRef = useRef<number>(0);
   const restFallbackRef = useRef<boolean>(false);
   const markedIdsRef = useRef<Set<string>>(new Set());
+  const totalStudentsRef = useRef<number>(0);
+  const lastFrameMetricsRef = useRef<{ laplacianVar: number; meanLuma: number }>({
+    laplacianVar: 60,
+    meanLuma: 110,
+  });
 
   const isCameraActiveRef = useRef(isCameraActive);
   const isCameraReadyRef = useRef(isCameraReady);
   const isProcessingRef = useRef(isProcessing);
+  const facingModeRef = useRef(facingMode);
+  const scanPresetRef = useRef(scanPreset);
   const presetConfigRef = useRef(getScanPresetConfig(scanPreset));
 
   isCameraActiveRef.current = isCameraActive;
   isCameraReadyRef.current = isCameraReady;
   isProcessingRef.current = isProcessing;
+  facingModeRef.current = facingMode;
+  scanPresetRef.current = scanPreset;
+  totalStudentsRef.current = totalStudents;
   presetConfigRef.current = getScanPresetConfig(scanPreset);
 
   const presetConfig = useMemo(() => getScanPresetConfig(scanPreset), [scanPreset]);
@@ -123,15 +150,26 @@ const CameraRecognition = () => {
     prevGrayRef.current = null;
     if (nextPreset === "single") {
       setFacingMode("user");
-      setPanHint("Hold steady with face centered");
     } else {
       setFacingMode("environment");
-      setPanHint(
-        nextPreset === "deep"
-          ? "Deep room scan active — pan slowly across back rows"
-          : "Pan steadily left to right across the class"
-      );
+      setPanCoach((prev) => ({
+        ...prev,
+        suggestDeepMode: nextPreset === "deep" ? false : prev.suggestDeepMode,
+        message:
+          nextPreset === "deep"
+            ? "Deep Room active — sweep slowly across back rows"
+            : "Pan steadily left to right across the classroom",
+        subtext:
+          nextPreset === "deep"
+            ? "Higher capture detail enabled for distant benches"
+            : "Hold 1s whenever amber boxes appear on back rows",
+      }));
     }
+  };
+
+  const resetSweepMap = () => {
+    setPanCoach(createInitialPanCoachState());
+    toast.success("Classroom sweep map reset for a fresh pass");
   };
 
   const toggleProcessing = () => {
@@ -227,13 +265,21 @@ const CameraRecognition = () => {
         const currentDetections = result.detections || [];
         setDetections(currentDetections);
 
+        const resolvedTotal =
+          typeof result.total_students === "number" && result.total_students > 0
+            ? result.total_students
+            : totalStudentsRef.current;
+
         if (typeof result.total_students === "number" && result.total_students > 0) {
           setTotalStudents(result.total_students);
+          totalStudentsRef.current = result.total_students;
         }
 
         const matches = currentDetections
           .filter((d: any) => d.match)
           .map((d: any) => d.match);
+
+        let latestPresentCount = markedIdsRef.current.size;
 
         if (matches.length > 0) {
           const newlyAdded: MarkedStudentItem[] = [];
@@ -253,6 +299,7 @@ const CameraRecognition = () => {
 
           if (newlyAdded.length > 0) {
             markedIdsRef.current = nextMarkedSet;
+            latestPresentCount = nextMarkedSet.size;
             setMarkedIds(nextMarkedSet);
             setRecentMarked((prev) => {
               const seen = new Set(newlyAdded.map((item) => item.id));
@@ -270,11 +317,24 @@ const CameraRecognition = () => {
                 duration: 2000,
               });
             }
-            setPanHint("Keep panning smoothly across remaining rows");
           }
 
           setLastMatch(matches[0]);
         }
+
+        setPanCoach((prev) =>
+          updatePanCoachFromFrame(prev, {
+            detections: currentDetections,
+            backendSummary: result.pan_coach || null,
+            scanPreset: scanPresetRef.current,
+            presentCount: latestPresentCount,
+            totalStudents: resolvedTotal,
+            mirrorX: facingModeRef.current === "user",
+            frameSharpness: lastFrameMetricsRef.current.laplacianVar,
+            frameLuma: lastFrameMetricsRef.current.meanLuma,
+            nowMs: performance.now(),
+          })
+        );
       }
     },
     [navigate]
@@ -360,6 +420,11 @@ const CameraRecognition = () => {
         return;
       }
 
+      lastFrameMetricsRef.current = {
+        laplacianVar: probed.laplacianVar,
+        meanLuma: probed.meanLuma,
+      };
+
       const decision = shouldDispatchFrame({
         nowMs: performance.now(),
         lastSentAtMs: lastSentAtRef.current,
@@ -374,7 +439,7 @@ const CameraRecognition = () => {
 
       if (!decision.shouldSend) {
         if (decision.reason === "too_blurry") {
-          setPanHint("Slow pan slightly — stabilizing focus");
+          setPanCoach((prev) => recordPanBlurSkip(prev, performance.now()));
         } else if (decision.reason === "rate_limit") {
           const waitMs = Math.max(8, activePreset.minIntervalMs - (performance.now() - lastSentAtRef.current));
           window.setTimeout(() => {
@@ -562,20 +627,32 @@ const CameraRecognition = () => {
       if (box.width < 6 || box.height < 6) return;
 
       const match = detection.match;
-      let primaryColor = "#f59e0b"; // Amber for unrecognized face
+      const quality = inferDetectionQuality(detection, {
+        mirrorX,
+        frameSharpness: lastFrameMetricsRef.current.laplacianVar,
+        frameLuma: lastFrameMetricsRef.current.meanLuma,
+      });
+
+      let primaryColor = "#f59e0b"; // Amber for unmatched / blurry / near-match
       if (match) {
         if (match.status === "marked_now") {
           primaryColor = "#22c55e"; // Green
         } else if (match.status === "already_marked") {
           primaryColor = "#3b82f6"; // Blue
         }
+      } else if (quality.reason === "too_small" || quality.reason === "low_light") {
+        primaryColor = "#fb7185"; // Rose for distant or shadowed blind spot
       }
 
       // Corner markers
+      ctx.save();
       ctx.strokeStyle = primaryColor;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = match ? 3 : 2.5;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      if (!match) {
+        ctx.setLineDash([5, 3]);
+      }
 
       const cornerSize = Math.max(8, Math.min(box.width, box.height) * 0.24);
 
@@ -602,16 +679,23 @@ const CameraRecognition = () => {
       ctx.lineTo(box.x2, box.y2);
       ctx.lineTo(box.x2, box.y2 - cornerSize);
       ctx.stroke();
+      ctx.restore();
 
-      if (match) {
-        const rollText = match.roll_no ? `#${match.roll_no}` : "";
-        const firstName = String(match.name || "").split(" ")[0];
-        const compactLabel = rollText ? `${rollText} ${firstName}` : firstName;
+      const compactLabel = match
+        ? (() => {
+            const rollText = match.roll_no ? `#${match.roll_no}` : "";
+            const firstName = String(match.name || "").split(" ")[0];
+            return rollText ? `${rollText} ${firstName}` : firstName;
+          })()
+        : getDetectionCalloutLabel(quality.reason);
 
-        ctx.font = "600 12px Inter, system-ui, sans-serif";
+      if (compactLabel) {
+        ctx.font = match
+          ? "600 12px Poppins, system-ui, sans-serif"
+          : "600 11px Poppins, system-ui, sans-serif";
         const textWidth = ctx.measureText(compactLabel).width;
-        const badgeW = textWidth + 16;
-        const badgeH = 24;
+        const badgeW = textWidth + 14;
+        const badgeH = match ? 24 : 21;
 
         const rawX = box.x1 + box.width / 2 - badgeW / 2;
         const badgeX = Math.max(6, Math.min(clientWidth - badgeW - 6, rawX));
@@ -631,7 +715,7 @@ const CameraRecognition = () => {
         ctx.stroke();
         ctx.restore();
 
-        ctx.fillStyle = "#FFFFFF";
+        ctx.fillStyle = match ? "#FFFFFF" : "#FEF3C7";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(compactLabel, badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
@@ -878,18 +962,67 @@ const CameraRecognition = () => {
                   </div>
                 </div>
               ) : (
-                <div className="absolute inset-3 pointer-events-none z-10 flex flex-col justify-between">
-                  <div className="flex justify-between items-start">
-                    <div className="w-7 h-7 border-t-2 border-l-2 border-primary/80 rounded-tl-lg" />
-                    <div className="px-3 py-1 rounded-md bg-[#0F0F10]/85 border border-white/15 flex items-center gap-1.5 text-[11px] font-medium text-white/90">
-                      <ScanLine className="w-3.5 h-3.5 text-primary" />
-                      <span>{isProcessing ? panHint : "Scanner paused"}</span>
+                <div className="absolute inset-0 pointer-events-none z-10 flex flex-col justify-between p-3">
+                  {/* Top AI Pan-Sweep Blind-Spot Coach Directive Bar */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="w-6 h-6 border-t-2 border-l-2 border-primary/80 rounded-tl-md shrink-0" />
+                    <div className="flex-1 max-w-md mx-auto">
+                      <div
+                        className={`px-3 py-2 rounded-lg backdrop-blur-md border transition-colors duration-200 ${
+                          !isProcessing
+                            ? "bg-[#0F0F10]/85 border-white/15 text-white/80"
+                            : panCoach.direction === "done"
+                              ? "bg-emerald-950/85 border-emerald-500/40 text-emerald-100"
+                              : panCoach.activeBlindSpotCount > 0 || panCoach.direction === "hold"
+                                ? "bg-amber-950/90 border-amber-500/45 text-amber-50"
+                                : "bg-[#0F0F10]/85 border-white/15 text-white/95"
+                        }`}
+                      >
+                        <div className="flex items-center justify-center gap-2 text-xs font-medium leading-snug">
+                          {!isProcessing ? (
+                            <Pause className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                          ) : panCoach.direction === "left" ? (
+                            <ArrowLeft className="w-4 h-4 text-amber-400 shrink-0" />
+                          ) : panCoach.direction === "right" ? (
+                            <ArrowRight className="w-4 h-4 text-amber-400 shrink-0" />
+                          ) : panCoach.direction === "hold" ? (
+                            <Crosshair className="w-4 h-4 text-amber-400 shrink-0" />
+                          ) : panCoach.direction === "deep_mode" ? (
+                            <ZoomIn className="w-4 h-4 text-rose-400 shrink-0" />
+                          ) : panCoach.direction === "done" ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          ) : (
+                            <ScanLine className="w-3.5 h-3.5 text-primary shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {isProcessing ? panCoach.message : "Scanner paused"}
+                          </span>
+                        </div>
+                        {isProcessing && panCoach.subtext && (
+                          <p className="text-[11px] text-white/70 text-center mt-0.5 truncate">
+                            {panCoach.subtext}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    <div className="w-7 h-7 border-t-2 border-r-2 border-primary/80 rounded-tr-lg" />
+                    <div className="w-6 h-6 border-t-2 border-r-2 border-primary/80 rounded-tr-md shrink-0" />
                   </div>
-                  <div className="flex justify-between items-end">
-                    <div className="w-7 h-7 border-b-2 border-l-2 border-primary/80 rounded-bl-lg" />
-                    <div className="w-7 h-7 border-b-2 border-r-2 border-primary/80 rounded-br-lg" />
+
+                  {/* Bottom action strip when Deep Room is recommended */}
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="w-6 h-6 border-b-2 border-l-2 border-primary/80 rounded-bl-md shrink-0" />
+                    {isProcessing && panCoach.suggestDeepMode && scanPreset !== "deep" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handlePresetChange("deep")}
+                        className="pointer-events-auto h-10 px-3.5 text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-md touch-manipulation whitespace-nowrap"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5 mr-1.5" />
+                        Switch to Deep Room
+                      </Button>
+                    )}
+                    <div className="w-6 h-6 border-b-2 border-r-2 border-primary/80 rounded-br-md shrink-0" />
                   </div>
                 </div>
               )}
@@ -911,6 +1044,123 @@ const CameraRecognition = () => {
             </div>
           )}
         </Card>
+
+        {/* Classroom Blind-Spot Coverage Map (visible in Sweep / Deep Room modes) */}
+        {scanPreset !== "single" && (
+          <Card className="bg-card border-border p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-white">Pan-Sweep Blind-Spot Coach</h2>
+                <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums mt-0.5">
+                  <span>
+                    {panCoach.sweptSectorCount}/{panCoach.totalSectors} zones swept
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    className={
+                      panCoach.activeBlindSpotCount > 0 ? "text-amber-400 font-medium" : ""
+                    }
+                  >
+                    {panCoach.activeBlindSpotCount > 0
+                      ? `${panCoach.activeBlindSpotCount} blind spot${panCoach.activeBlindSpotCount === 1 ? "" : "s"} active`
+                      : "No active blind spots"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetSweepMap}
+                  className="h-10 px-2.5 text-xs text-muted-foreground hover:text-white touch-manipulation whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                  Reset
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowCoverageMap((prev) => !prev)}
+                  aria-expanded={showCoverageMap}
+                  className="h-10 px-2.5 text-xs border-border bg-background hover:bg-white/5 touch-manipulation whitespace-nowrap"
+                >
+                  {showCoverageMap ? (
+                    <>
+                      Hide Map
+                      <ChevronUp className="w-3.5 h-3.5 ml-1" />
+                    </>
+                  ) : (
+                    <>
+                      Show Map
+                      <ChevronDown className="w-3.5 h-3.5 ml-1" />
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            {showCoverageMap && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
+                  <span>Back Rows (Farther from camera)</span>
+                  <span>Teacher View</span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {CLASSROOM_SECTOR_ORDER.map((sectorId) => {
+                    const sector = panCoach.sectors[sectorId];
+                    const isHotspot = panCoach.hotspotSector === sectorId && sector.unmatchedCount > 0;
+
+                    let surfaceClass = "bg-background border-border text-muted-foreground";
+                    let statusText = "Unscanned";
+
+                    if (sector.status === "too_far") {
+                      surfaceClass = "bg-rose-500/10 border-rose-500/40 text-rose-200";
+                      statusText = `${sector.unmatchedCount} too far`;
+                    } else if (sector.status === "needs_hold") {
+                      surfaceClass = "bg-amber-500/10 border-amber-500/45 text-amber-100";
+                      statusText =
+                        sector.blurryCount > 0
+                          ? `${sector.unmatchedCount} blurry`
+                          : `${sector.unmatchedCount} unmatched`;
+                    } else if (sector.status === "clear") {
+                      surfaceClass = "bg-emerald-500/10 border-emerald-500/35 text-emerald-200";
+                      statusText = `${sector.matchedStudentIds.length} matched`;
+                    }
+
+                    return (
+                      <div
+                        key={sectorId}
+                        className={`rounded-lg border px-2.5 py-2 transition-colors ${surfaceClass} ${
+                          isHotspot ? "ring-1 ring-amber-400/70" : ""
+                        }`}
+                      >
+                        <div className="text-[11px] font-medium text-white/90 truncate">
+                          {sector.shortLabel}
+                        </div>
+                        <div className="text-xs font-semibold tabular-nums mt-0.5 truncate">
+                          {statusText}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
+                  <span>Front Rows (Closer to camera)</span>
+                  <span>
+                    {panCoach.suggestDeepMode && scanPreset !== "deep"
+                      ? "Tip: Switch to Deep Room for back benches"
+                      : "Green = clear · Amber = hold 1s"}
+                  </span>
+                </div>
+              </div>
+            )}
+          </Card>
+        )}
 
         {/* Attendance Progress & Quick Actions */}
         <Card className="bg-card border-border p-4 space-y-3">

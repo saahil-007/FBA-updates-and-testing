@@ -234,3 +234,190 @@ class StreamFaceTracker:
                 self._sessions.pop(session_id, None)
             else:
                 self._sessions.clear()
+
+
+CLASSROOM_SECTORS = (
+    "back_left",
+    "back_center",
+    "back_right",
+    "front_left",
+    "front_center",
+    "front_right",
+)
+
+SECTOR_LABELS = {
+    "back_left": "back-left",
+    "back_center": "back-center",
+    "back_right": "back-right",
+    "front_left": "front-left",
+    "front_center": "front-center",
+    "front_right": "front-right",
+}
+
+
+def classify_classroom_sector(norm_bbox: List[float]) -> str:
+    """
+    Map a normalized face bounding box [nx1, ny1, nx2, ny2] into a 3x2 classroom
+    grid (back/front x left/center/right). Smaller faces or faces in the upper
+    half of the frame correspond to rear benches.
+    """
+    if len(norm_bbox) < 4:
+        return "front_center"
+    nx1, ny1, nx2, ny2 = norm_bbox[:4]
+    cx = 0.5 * (nx1 + nx2)
+    cy = 0.5 * (ny1 + ny2)
+    h = max(0.0, ny2 - ny1)
+
+    if cx < 0.35:
+        col = "left"
+    elif cx > 0.65:
+        col = "right"
+    else:
+        col = "center"
+
+    row = "back" if (cy < 0.48 or h < 0.105) else "front"
+    return f"{row}_{col}"
+
+
+def analyze_face_crop_quality(
+    img: np.ndarray,
+    bbox: List[float],
+    norm_bbox: List[float],
+    matched: bool = False,
+    best_sim: Optional[float] = None,
+    recognition_threshold: float = 0.45,
+) -> Dict[str, object]:
+    """
+    Fast (<0.3ms/face) diagnostic check explaining why a face in a pan sweep
+    failed to lock in (blurry, too small/distant, low light, or near match).
+    """
+    sector = classify_classroom_sector(norm_bbox)
+    img_h, img_w = img.shape[:2]
+    x1 = max(0, int(round(bbox[0])))
+    y1 = max(0, int(round(bbox[1])))
+    x2 = min(img_w, int(round(bbox[2])))
+    y2 = min(img_h, int(round(bbox[3])))
+    face_w = max(0, x2 - x1)
+    face_h = max(0, y2 - y1)
+    face_px = min(face_w, face_h)
+
+    blur_score = 0.0
+    brightness = 128.0
+    if face_w >= 8 and face_h >= 8:
+        crop = img[y1:y2, x1:x2]
+        if crop.size > 0:
+            gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.ndim == 3 else crop
+            brightness = float(np.mean(gray))
+            # Normalize crop size so Laplacian variance is comparable across distances
+            resized = cv2.resize(gray, (48, 48), interpolation=cv2.INTER_AREA)
+            blur_score = float(cv2.Laplacian(resized, cv2.CV_64F).var())
+
+    if matched:
+        reason = "matched"
+    elif face_px < 34:
+        reason = "too_small"
+    elif blur_score < 42.0:
+        reason = "blurry"
+    elif brightness < 45.0:
+        reason = "low_light"
+    elif best_sim is not None and best_sim >= (recognition_threshold - 0.12):
+        reason = "near_match"
+    else:
+        reason = "unmatched"
+
+    return {
+        "sector": sector,
+        "reason": reason,
+        "face_px": int(face_px),
+        "blur_score": round(blur_score, 1),
+        "brightness": round(brightness, 1),
+        "best_sim": round(float(best_sim), 3) if best_sim is not None else None,
+    }
+
+
+def build_pan_coach_summary(
+    detections: List[Dict],
+    scan_mode: Optional[str] = None,
+) -> Dict[str, object]:
+    """
+    Aggregate per-detection quality diagnostics into a live classroom blind-spot
+    summary for the teacher pan-sweep HUD.
+    """
+    sectors: Dict[str, Dict[str, int]] = {
+        s: {
+            "matched": 0,
+            "unmatched": 0,
+            "blurry": 0,
+            "too_small": 0,
+            "low_light": 0,
+            "near_match": 0,
+        }
+        for s in CLASSROOM_SECTORS
+    }
+
+    for det in detections:
+        quality = det.get("quality") or {}
+        sector = quality.get("sector") or classify_classroom_sector(det.get("normalized_bbox") or [])
+        if sector not in sectors:
+            sector = "front_center"
+        bucket = sectors[sector]
+        if det.get("match"):
+            bucket["matched"] += 1
+        else:
+            bucket["unmatched"] += 1
+            reason = quality.get("reason")
+            if reason in ("blurry", "too_small", "low_light", "near_match"):
+                bucket[reason] += 1
+
+    hotspot_sector: Optional[str] = None
+    hotspot_count = 0
+    for sector_id in CLASSROOM_SECTORS:
+        u_cnt = sectors[sector_id]["unmatched"]
+        if u_cnt > hotspot_count:
+            hotspot_count = u_cnt
+            hotspot_sector = sector_id
+
+    primary_issue: Optional[str] = None
+    recommended_action: Optional[str] = None
+    suggest_deep_mode = False
+
+    if hotspot_sector and hotspot_count > 0:
+        b = sectors[hotspot_sector]
+        label = SECTOR_LABELS[hotspot_sector]
+        face_word = "face" if hotspot_count == 1 else "faces"
+        if b["too_small"] > 0 and (scan_mode or "sweep").lower() != "deep":
+            primary_issue = "too_small"
+            suggest_deep_mode = True
+            recommended_action = (
+                f"{hotspot_count} distant {face_word} in {label} — switch to Deep Room or step closer"
+            )
+        elif b["blurry"] > 0:
+            primary_issue = "blurry"
+            recommended_action = (
+                f"{hotspot_count} blurry {face_word} in {label} — hold steady 1s"
+            )
+        elif b["near_match"] > 0:
+            primary_issue = "near_match"
+            recommended_action = (
+                f"{hotspot_count} {face_word} in {label} almost matched — hold steady 1s"
+            )
+        elif b["low_light"] > 0:
+            primary_issue = "low_light"
+            recommended_action = (
+                f"{hotspot_count} shadowed {face_word} in {label} — angle away from glare"
+            )
+        else:
+            primary_issue = "unmatched"
+            recommended_action = (
+                f"{hotspot_count} unmatched {face_word} in {label} — hold 1s longer"
+            )
+
+    return {
+        "sectors": sectors,
+        "hotspot_sector": hotspot_sector,
+        "hotspot_count": hotspot_count,
+        "primary_issue": primary_issue,
+        "recommended_action": recommended_action,
+        "suggest_deep_mode": suggest_deep_mode,
+    }
+

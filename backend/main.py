@@ -46,7 +46,13 @@ from services.face_recognizer import FaceRecognizer
 from services.embeddings_updation import EmbeddingManager
 from services.geofencing import geofencing_service
 from services.liveness_detector import liveness_detector, LivenessChallenge, AntiSpoofDetector
-from services.stream_tracker import StreamFaceTracker, extract_fast_patch, resolve_teacher_scan_profile
+from services.stream_tracker import (
+    StreamFaceTracker,
+    analyze_face_crop_quality,
+    build_pan_coach_summary,
+    extract_fast_patch,
+    resolve_teacher_scan_profile,
+)
 
 # Production Logging Configuration
 logging.basicConfig(
@@ -760,6 +766,7 @@ def _process_teacher_frame_sync(
         return {
             "status": "success",
             "detections": [],
+            "pan_coach": build_pan_coach_summary([], scan_mode=scan_mode),
             "total_students": len(known_embeddings),
             "image_size": {"width": img_w, "height": img_h},
             "newly_matched_ids": [],
@@ -782,14 +789,24 @@ def _process_teacher_frame_sync(
     if not known_embeddings or not matrix_entry or matrix_entry[1].size == 0:
         detections = []
         for idx, bbox in enumerate(bboxes):
+            quality = analyze_face_crop_quality(
+                img,
+                bbox,
+                norm_bboxes[idx],
+                matched=False,
+                best_sim=None,
+                recognition_threshold=RECOGNITION_THRESHOLD,
+            )
             detections.append({
                 "bbox": bbox if isinstance(bbox, list) else bbox.tolist(),
                 "normalized_bbox": norm_bboxes[idx],
                 "match": None,
+                "quality": quality,
             })
         return {
             "status": "success",
             "detections": detections,
+            "pan_coach": build_pan_coach_summary(detections, scan_mode=scan_mode),
             "total_students": len(known_embeddings),
             "image_size": {"width": img_w, "height": img_h},
             "newly_matched_ids": [],
@@ -810,6 +827,7 @@ def _process_teacher_frame_sync(
     untracked_kpss = [kpss[i] for i in untracked_indices] if len(kpss) == len(bboxes) else None
 
     untracked_matches: Dict[int, Optional[Dict[str, Any]]] = {}
+    untracked_best_sims: Dict[int, Optional[float]] = {}
     newly_matched_ids: List[str] = []
     seen_new = set()
     track_updates: List[Any] = []
@@ -832,10 +850,12 @@ def _process_teacher_frame_sync(
 
         for local_i, orig_idx in enumerate(untracked_indices):
             best_match = None
+            max_sim_val: Optional[float] = None
             if valid_mask[local_i] and sim_matrix.shape[1] > 0:
                 row_sims = sim_matrix[local_i]
                 best_idx = int(np.argmax(row_sims))
                 max_sim = float(row_sims[best_idx])
+                max_sim_val = max_sim
                 if max_sim > RECOGNITION_THRESHOLD:
                     best_id = known_ids[best_idx]
                     student_data = known_embeddings[best_id]
@@ -855,6 +875,7 @@ def _process_teacher_frame_sync(
                     }
                     track_updates.append((norm_bboxes[orig_idx], patches[orig_idx], best_match))
             untracked_matches[orig_idx] = best_match
+            untracked_best_sims[orig_idx] = max_sim_val
 
     for sid in newly_matched_ids:
         embedding_manager.mark_cached(session_id, sid)
@@ -865,15 +886,25 @@ def _process_teacher_frame_sync(
     detections = []
     for idx, bbox in enumerate(bboxes):
         match = tracked_matches[idx] if tracked_matches[idx] is not None else untracked_matches.get(idx)
+        quality = analyze_face_crop_quality(
+            img,
+            bbox,
+            norm_bboxes[idx],
+            matched=match is not None,
+            best_sim=untracked_best_sims.get(idx),
+            recognition_threshold=RECOGNITION_THRESHOLD,
+        )
         detections.append({
             "bbox": bbox if isinstance(bbox, list) else bbox.tolist(),
             "normalized_bbox": norm_bboxes[idx],
             "match": match,
+            "quality": quality,
         })
 
     return {
         "status": "success",
         "detections": detections,
+        "pan_coach": build_pan_coach_summary(detections, scan_mode=scan_mode),
         "total_students": len(known_embeddings),
         "image_size": {"width": img_w, "height": img_h},
         "newly_matched_ids": newly_matched_ids,
