@@ -16,8 +16,20 @@ const Signup = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
+  const passwordRequirements = [
+    { met: password.length >= 8, text: "At least 8 characters" },
+    { met: /[A-Z]/.test(password), text: "One uppercase letter" },
+    { met: /[0-9]/.test(password), text: "One number" },
+  ];
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!passwordRequirements.every((req) => req.met)) {
+      toast.error("Please meet all password requirements before creating an account.");
+      return;
+    }
+
     setLoading(true);
     
     try {
@@ -31,12 +43,6 @@ const Signup = () => {
       setLoading(false);
     }
   };
-
-  const passwordRequirements = [
-    { met: password.length >= 8, text: "At least 8 characters" },
-    { met: /[A-Z]/.test(password), text: "One uppercase letter" },
-    { met: /[0-9]/.test(password), text: "One number" },
-  ];
 
   return (
     <div className="min-h-screen bg-background text-foreground relative flex items-center justify-center">

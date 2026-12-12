@@ -8,6 +8,9 @@ on:
       - '.github/workflows/sync_to_hf.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   sync-to-hub:
     runs-on: ubuntu-latest
@@ -34,5 +37,7 @@ jobs:
           # Extract the backend/ subfolder so app.py, main.py, and requirements.txt are at the root of the Space
           git subtree split --prefix backend -b hf-sync
 
-          # Push to the Hugging Face Space
-          git push "https://saahil-007:$HF_TOKEN@huggingface.co/spaces/$HF_SPACE_REPO" hf-sync:main --force
+          # Authenticate via HTTP header so the token never appears in push URLs or error logs
+          AUTH_B64=$(printf 'saahil-007:%s' "$HF_TOKEN" | base64 -w 0)
+          git -c "http.https://huggingface.co/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
+            push "https://huggingface.co/spaces/$HF_SPACE_REPO" hf-sync:main --force

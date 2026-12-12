@@ -392,16 +392,20 @@ const StudentCapture = () => {
     const attendanceKey = getAttendanceKey(rollNumber.trim());
     const storedData = localStorage.getItem(attendanceKey);
     if (storedData) {
-      const markedData = JSON.parse(storedData);
-      if (markedData.marked) {
-        setMarkedStudentName(markedData.studentName);
-        setMarkedRollNumber(markedData.rollNumber);
-        setStep('already_marked');
-        
-        setTimeout(() => {
-          navigate(`/student/view/${sessionId}?marked=true&name=${encodeURIComponent(markedData.studentName)}&roll=${markedData.rollNumber}`);
-        }, 5000);
-        return;
+      try {
+        const markedData = JSON.parse(storedData);
+        if (markedData?.marked) {
+          setMarkedStudentName(markedData.studentName);
+          setMarkedRollNumber(markedData.rollNumber);
+          setStep('already_marked');
+          
+          setTimeout(() => {
+            navigate(`/student/view/${sessionId}?marked=true&name=${encodeURIComponent(markedData.studentName || '')}&roll=${encodeURIComponent(markedData.rollNumber || '')}`);
+          }, 5000);
+          return;
+        }
+      } catch {
+        localStorage.removeItem(attendanceKey);
       }
     }
 
@@ -522,7 +526,7 @@ const StudentCapture = () => {
       toast.success(`Welcome, ${recognitionData.student_name}! Attendance marked.`);
 
       setTimeout(() => {
-        navigate(`/student/view/${sessionId}?marked=true&name=${encodeURIComponent(recognitionData.student_name)}&roll=${recognitionData.roll_number}`);
+        navigate(`/student/view/${sessionId}?marked=true&name=${encodeURIComponent(recognitionData.student_name || '')}&roll=${encodeURIComponent(recognitionData.roll_number || '')}`);
       }, 1500);
     } catch (err) {
       console.error("Error marking attendance:", err);
@@ -887,7 +891,7 @@ const StudentCapture = () => {
               Redirecting to attendance list in 5 seconds...
             </p>
             <Button 
-              onClick={() => navigate(`/student/view/${sessionId}?marked=true&name=${encodeURIComponent(markedStudentName || '')}&roll=${markedRollNumber || ''}`)} 
+              onClick={() => navigate(`/student/view/${sessionId}?marked=true&name=${encodeURIComponent(markedStudentName || '')}&roll=${encodeURIComponent(markedRollNumber || '')}`)} 
               className="w-full"
             >
               View Attendance Now

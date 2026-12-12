@@ -1,5 +1,7 @@
 import os
 import gc
+import re
+import hmac
 import json
 import time
 import base64
@@ -7,12 +9,15 @@ import logging
 import io
 import asyncio
 import hashlib
+import ipaddress
 import pandas as pd
+from collections import defaultdict, deque
 from datetime import datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from fpdf import FPDF
+from psycopg import sql as psycopg_sql
 
 import numpy as np
 import cv2
@@ -29,6 +34,12 @@ from auth import (
     verify_password,
     create_access_token,
     get_current_user,
+    get_optional_user,
+    require_admin,
+    validate_email,
+    validate_password_strength,
+    sign_cookie_value,
+    verify_cookie_value,
 )
 from services.face_detector import FaceDetector
 from services.face_recognizer import FaceRecognizer
@@ -173,20 +184,116 @@ async def initialize_services():
 
 app = FastAPI(title="FBA Backend", lifespan=lifespan)
 
-# Enable CORS
-# ALLOWED_ORIGINS must be set in the environment variables (comma-separated list)
-# Example: ALLOWED_ORIGINS=http://localhost:5173,https://your-domain.com
-raw_origins = os.environ.get("ALLOWED_ORIGINS", "*")
-allowed_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+# Security & upload constants
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))  # 10 MB
+TRUST_PROXY_HEADERS = os.environ.get("TRUST_PROXY_HEADERS", "true").strip().lower() in ("1", "true", "yes")
+ADMIN_RESET_SECRET = (os.environ.get("ADMIN_RESET_SECRET") or "").strip()
+
+# Lightweight sliding-window rate limiter for auth endpoints
+_rate_limit_buckets: Dict[str, deque] = defaultdict(deque)
+
+
+def _enforce_rate_limit(key: str, max_requests: int = 10, window_seconds: int = 300) -> None:
+    now = time.monotonic()
+    bucket = _rate_limit_buckets[key]
+    cutoff = now - window_seconds
+    while bucket and bucket[0] < cutoff:
+        bucket.popleft()
+    if len(bucket) >= max_requests:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many attempts. Please wait a few minutes and try again.",
+        )
+    bucket.append(now)
+
+
+async def _read_upload_limited(upload: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    chunks: List[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(min(1024 * 1024, max_bytes - total + 1))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Uploaded file exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB).",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _validate_coordinates(lat: Optional[float], lon: Optional[float]) -> None:
+    if lat is not None and not (-90.0 <= float(lat) <= 90.0):
+        raise HTTPException(status_code=400, detail="Invalid latitude. Must be between -90 and 90.")
+    if lon is not None and not (-180.0 <= float(lon) <= 180.0):
+        raise HTTPException(status_code=400, detail="Invalid longitude. Must be between -180 and 180.")
+
+
+def _validate_geofence_radius(radius: Optional[float]) -> None:
+    if radius is not None and not (0 <= float(radius) <= 500):
+        raise HTTPException(status_code=400, detail="Geofence radius must be between 0 and 500 meters.")
+
+
+def _validate_capture_mode(mode: Optional[str]) -> Optional[str]:
+    if mode is None:
+        return None
+    cleaned = mode.strip().lower()
+    if cleaned not in ("teacher", "student"):
+        raise HTTPException(status_code=400, detail="Invalid capture_mode. Must be 'teacher' or 'student'.")
+    return cleaned
+
+
+def _verify_session_owner(session: Optional[Dict[str, Any]], current_user: Dict[str, Any]) -> Dict[str, Any]:
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if current_user.get("role") == "admin":
+        return session
+    owner_id = session.get("teacher_id")
+    if owner_id is not None and str(owner_id) != str(current_user.get("id")):
+        raise HTTPException(status_code=403, detail="You do not have permission to access or modify this session.")
+    return session
+
+
+def _sanitize_csv_cell(value: Any) -> str:
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
+
+
+def _safe_filename_part(value: Any, fallback: str = "export") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", str(value or "")).strip("_")
+    return cleaned[:40] or fallback
+
+
+# Enable CORS (never pair wildcard '*' with allow_credentials=True)
+raw_origins = (os.environ.get("ALLOWED_ORIGINS") or "").strip()
+if not raw_origins or raw_origins == "*":
+    allowed_origins = ["*"]
+    allow_credentials = False
+else:
+    allowed_origins = [o.strip() for o in raw_origins.split(",") if o.strip() and o.strip() != "*"]
+    allow_credentials = bool(allowed_origins)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["*"],
+    allow_credentials=allow_credentials,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Device-Fp", "X-Requested-With"],
+    expose_headers=["Content-Disposition"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
+    return response
 
 # Neon Postgres setup
 db: Database = create_db_from_env()
@@ -237,7 +344,10 @@ def perform_db_cleanup_and_dedup(database: Database):
             tname = row["tablename"]
             if tname not in valid_tables:
                 try:
-                    database.execute(f'DROP TABLE IF EXISTS "{tname}" CASCADE;')
+                    drop_stmt = psycopg_sql.SQL("DROP TABLE IF EXISTS {} CASCADE").format(
+                        psycopg_sql.Identifier(tname)
+                    )
+                    database.execute(drop_stmt)
                     logger.info(f"Dropped extraneous table: {tname}")
                 except Exception as drop_err:
                     logger.warning(f"Failed to drop table {tname}: {drop_err}")
@@ -309,8 +419,8 @@ def ensure_default_metadata_and_be_subjects(database: Database, force: bool = Fa
 
 
 @app.post("/admin/db-cleanup")
-async def admin_db_cleanup(current_user: Dict[str, Any] = Depends(get_current_user)):
-    """Manually trigger database deduplication, cleanup of extraneous tables, and clearing of historic records."""
+async def admin_db_cleanup(current_user: Dict[str, Any] = Depends(require_admin)):
+    """Admin-only: manually trigger database deduplication, cleanup of extraneous tables, and clearing of historic records."""
     perform_db_cleanup_and_dedup(db)
     if embedding_manager:
         embedding_manager.cache.clear()
@@ -322,17 +432,18 @@ async def admin_db_cleanup(current_user: Dict[str, Any] = Depends(get_current_us
 
 @app.get("/health")
 async def health_check():
-    # Production healthcheck for monitoring systems
+    # Production healthcheck for monitoring systems (avoid leaking internal error stack/messages)
     return {
-        "status": "ok", 
+        "status": "ok",
         "init_status": init_status,
-        "init_error": init_error,
+        "init_error": "Initialization failed" if init_error else None,
         "antispoof_ready": liveness_detector.antispoof is not None,
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
+
 @app.post("/retry-init")
-async def retry_init():
+async def retry_init(current_user: Dict[str, Any] = Depends(get_current_user)):
     global init_status
     if init_status in ["error", "pending"]:
         asyncio.create_task(initialize_services())
@@ -408,55 +519,61 @@ class SessionCreate(BaseModel):
     teacher_lon: Optional[float] = None  # Teacher's GPS longitude
 
 @app.post("/create-session")
-async def create_session(request: SessionCreate):
+async def create_session(
+    request: SessionCreate,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """
-    1. Create a new session in Supabase.
+    1. Create a new session owned by the authenticated teacher.
     2. Instantly load face descriptors for this session's class.
     """
     if not embedding_manager:
         raise HTTPException(
-            status_code=503, 
+            status_code=503,
             detail={
                 "message": "Embedding manager not initialized",
                 "init_status": init_status,
-                "init_error": init_error
-            }
+            },
         )
 
     try:
+        capture_mode = _validate_capture_mode(request.capture_mode) or "teacher"
+        _validate_coordinates(request.teacher_lat, request.teacher_lon)
+        _validate_geofence_radius(request.geofence_radius)
+
         # Validate classroom format (301-310 for floors 3-11)
         if request.classroom:
             try:
                 classroom_num = int(request.classroom)
                 if classroom_num < 301 or classroom_num > 1110:
                     raise HTTPException(
-                        status_code=400, 
-                        detail="Classroom must be between 301 and 1110"
+                        status_code=400,
+                        detail="Classroom must be between 301 and 1110",
                     )
-                
+
                 floor = classroom_num // 100
                 room = classroom_num % 100
-                
+
                 # Validate floor range (3-11)
                 if floor < 3 or floor > 11:
                     raise HTTPException(
-                        status_code=400, 
-                        detail="Floor must be between 3 and 11"
+                        status_code=400,
+                        detail="Floor must be between 3 and 11",
                     )
-                
+
                 # Validate room range (01-10, which translates to 301-310, 401-410, etc.)
                 if room < 1 or room > 10:
                     raise HTTPException(
-                        status_code=400, 
-                        detail="Room must be between 01 and 10 (e.g., 301, 302, ..., 310)"
+                        status_code=400,
+                        detail="Room must be between 01 and 10 (e.g., 301, 302, ..., 310)",
                     )
             except ValueError:
                 raise HTTPException(
-                    status_code=400, 
-                    detail="Invalid classroom format. Must be a number between 301 and 1110"
+                    status_code=400,
+                    detail="Invalid classroom format. Must be a number between 301 and 1110",
                 )
 
-        # 1. Insert session into Neon Postgres
+        # 1. Insert session into Neon Postgres bound to authenticated teacher
         created_row = db.execute_returning(
             """
             INSERT INTO sessions (
@@ -468,17 +585,17 @@ async def create_session(request: SessionCreate):
             RETURNING *
             """,
             (
-                request.branch,
-                request.year,
-                request.division,
-                request.subject,
-                request.teacher_id,
-                request.capture_mode,
+                request.branch.strip(),
+                request.year.strip(),
+                request.division.strip(),
+                (request.subject or "General").strip(),
+                current_user["id"],
+                capture_mode,
                 request.geofence_radius,
                 request.classroom,
                 request.teacher_lat,
                 request.teacher_lon,
-                datetime.now(timezone.utc) if request.teacher_lat and request.teacher_lon else None,
+                datetime.now(timezone.utc) if request.teacher_lat is not None and request.teacher_lon is not None else None,
             ),
         )
 
@@ -491,41 +608,49 @@ async def create_session(request: SessionCreate):
         # 2. Instantly load descriptors into local cache using already-known class metadata
         embeddings = await embedding_manager.load_session_embeddings(
             session_id,
-            branch=request.branch,
-            year=request.year,
-            division=request.division,
+            branch=request.branch.strip(),
+            year=request.year.strip(),
+            division=request.division.strip(),
         )
-        
+
         count = len(embeddings) if embeddings else 0
         if count == 0:
             logger.warning(f"Session {session_id} created but NO students found for {request.branch} {request.year} {request.division}")
-        
+
         return {
             "status": "success",
             "session_id": session_id,
             "descriptors_loaded": count,
-            "message": "Session created. WARNING: No students found in this class." if count == 0 else "Session created successfully."
+            "message": "Session created. WARNING: No students found in this class." if count == 0 else "Session created successfully.",
         }
-    except Exception as e:
+    except HTTPException:
+        raise
+    except Exception:
         logger.exception("Error in create_session")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to create session.")
+
 
 @app.post("/load-session-embeddings/{session_id}")
-async def load_session_embeddings(session_id: str):
+async def load_session_embeddings(
+    session_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     if not embedding_manager:
         raise HTTPException(
-            status_code=503, 
+            status_code=503,
             detail={
                 "message": "Embedding manager not initialized",
                 "init_status": init_status,
-                "init_error": init_error
-            }
+            },
         )
-    
+
+    session = db.fetch_one("SELECT id, teacher_id FROM sessions WHERE id = %s", (session_id,))
+    _verify_session_owner(session, current_user)
+
     embeddings = await embedding_manager.load_session_embeddings(session_id)
     if embeddings is None:
         raise HTTPException(status_code=404, detail="Session not found or error loading embeddings")
-    
+
     return {"status": "success", "count": len(embeddings)}
 
 @app.get("/sessions/{session_id}/check-access")
@@ -556,21 +681,26 @@ def _decode_image_bytes(contents: bytes) -> Optional[np.ndarray]:
 
 def _decode_ws_payload(message: Dict[str, Any]) -> Optional[bytes]:
     if message.get("bytes") is not None:
-        return message["bytes"]
+        raw = message["bytes"]
+        return raw if len(raw) <= MAX_UPLOAD_BYTES else None
     text = message.get("text")
-    if not text:
+    if not text or len(text) > int(MAX_UPLOAD_BYTES * 1.4):
         return None
     if text.startswith("data:"):
-        _, b64 = text.split(",", 1)
-        return base64.b64decode(b64)
+        try:
+            _, b64 = text.split(",", 1)
+            decoded = base64.b64decode(b64)
+            return decoded if len(decoded) <= MAX_UPLOAD_BYTES else None
+        except Exception:
+            return None
     try:
-        import json as _json
-        parsed = _json.loads(text)
+        parsed = json.loads(text)
         img_str = parsed.get("image")
-        if img_str:
+        if isinstance(img_str, str) and img_str:
             if "," in img_str:
                 img_str = img_str.split(",", 1)[1]
-            return base64.b64decode(img_str)
+            decoded = base64.b64decode(img_str)
+            return decoded if len(decoded) <= MAX_UPLOAD_BYTES else None
     except Exception:
         return None
     return None
@@ -784,7 +914,7 @@ async def recognize(
         if known_embeddings is None:
             raise HTTPException(status_code=404, detail="Session embeddings not loaded")
 
-    contents = await file.read()
+    contents = await _read_upload_limited(file)
     result = await asyncio.to_thread(_process_teacher_frame_sync, contents, session_id, mode)
     if result.get("error"):
         raise HTTPException(status_code=result.get("status_code", 400), detail=result["error"])
@@ -845,25 +975,44 @@ async def ws_recognize(websocket: WebSocket, session_id: str, mode: Optional[str
         logger.error(f"WebSocket /ws/recognize error for {session_id}: {e}")
 
 @app.post("/clear-session-cache/{session_id}")
-async def clear_session_cache(session_id: str):
+async def clear_session_cache(
+    session_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    session = db.fetch_one("SELECT id, teacher_id FROM sessions WHERE id = %s", (session_id,))
+    _verify_session_owner(session, current_user)
     if embedding_manager:
         embedding_manager.clear_cache(session_id)
     stream_tracker.clear(session_id)
     return {"status": "success"}
 
+
 @app.get("/sessions")
-async def get_sessions():
-    """Fetch all sessions sorted by created_at with attendance counts"""
+async def get_sessions(current_user: Dict[str, Any] = Depends(get_current_user)):
+    """Fetch sessions owned by the logged-in teacher (or all sessions for admin) sorted by created_at."""
     try:
-        sessions = db.fetch_all(
-            """
-            SELECT s.*, COALESCE(COUNT(ar.id), 0)::int AS attendance_count
-            FROM sessions s
-            LEFT JOIN attendance_records ar ON ar.session_id = s.id
-            GROUP BY s.id
-            ORDER BY s.created_at DESC
-            """
-        )
+        if current_user.get("role") == "admin":
+            sessions = db.fetch_all(
+                """
+                SELECT s.*, COALESCE(COUNT(ar.id), 0)::int AS attendance_count
+                FROM sessions s
+                LEFT JOIN attendance_records ar ON ar.session_id = s.id
+                GROUP BY s.id
+                ORDER BY s.created_at DESC
+                """
+            )
+        else:
+            sessions = db.fetch_all(
+                """
+                SELECT s.*, COALESCE(COUNT(ar.id), 0)::int AS attendance_count
+                FROM sessions s
+                LEFT JOIN attendance_records ar ON ar.session_id = s.id
+                WHERE s.teacher_id = %s
+                GROUP BY s.id
+                ORDER BY s.created_at DESC
+                """,
+                (current_user["id"],),
+            )
 
         # Auto-close expired sessions
         now = datetime.now(timezone.utc)
@@ -879,9 +1028,12 @@ async def get_sessions():
                     stream_tracker.clear(session["id"])
 
         return sessions
-    except Exception as e:
+    except HTTPException:
+        raise
+    except Exception:
         logger.exception("Error fetching sessions")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch sessions.")
+
 
 @app.get("/sessions/{session_id}/attendance")
 async def get_session_attendance(session_id: str):
@@ -905,9 +1057,10 @@ async def get_session_attendance(session_id: str):
             }
             for r in rows
         ]
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error fetching attendance for session {session_id}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch session attendance.")
+
 
 @app.get("/sessions/{session_id}/export/{format}")
 async def export_session(session_id: str, format: str):
@@ -930,77 +1083,95 @@ async def export_session(session_id: str, format: str):
         )
 
         # 3. Prepare data for export
+        fmt = format.lower().strip()
         data = []
         for record in records:
+            roll_val = record["roll_no"]
+            name_val = record["name"]
+            marked_val = record["created_at"]
             data.append({
-                "Roll No": record["roll_no"],
-                "Name": record["name"],
-                "Marked At": record["created_at"]
+                "Roll No": _sanitize_csv_cell(roll_val) if fmt == "csv" else str(roll_val or ""),
+                "Name": _sanitize_csv_cell(name_val) if fmt == "csv" else str(name_val or ""),
+                "Marked At": _sanitize_csv_cell(marked_val) if fmt == "csv" else str(marked_val or ""),
             })
-        
+
         df = pd.DataFrame(data)
         if df.empty:
             df = pd.DataFrame(columns=["Roll No", "Name", "Marked At"])
         else:
             df = df.sort_values("Roll No")
 
-        filename = f"Attendance_{session['branch']}_{session['year']}_{session['division']}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        safe_branch = _safe_filename_part(session.get("branch"), "branch")
+        safe_year = _safe_filename_part(session.get("year"), "year")
+        safe_div = _safe_filename_part(session.get("division"), "div")
+        filename = f"Attendance_{safe_branch}_{safe_year}_{safe_div}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
 
-        if format.lower() == "csv":
+        if fmt == "csv":
             stream = io.StringIO()
             df.to_csv(stream, index=False)
             response = StreamingResponse(
                 iter([stream.getvalue()]),
-                media_type="text/csv",
-                headers={"Content-Disposition": f"attachment; filename={filename}.csv"}
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{filename}.csv"'},
             )
             return response
 
-        elif format.lower() == "pdf":
+        elif fmt == "pdf":
             pdf = FPDF()
             pdf.add_page()
             pdf.set_font("Arial", "B", 16)
-            
+
+            def _pdf_safe(text: Any) -> str:
+                return str(text or "").encode("latin-1", "replace").decode("latin-1")
+
+            created_str = str(session.get("created_at") or "")[:10]
+
             # Title
-            pdf.cell(0, 10, f"Attendance Report - {session['subject']}", ln=True, align="C")
+            pdf.cell(0, 10, _pdf_safe(f"Attendance Report - {session.get('subject') or 'General'}"), ln=True, align="C")
             pdf.set_font("Arial", "", 12)
-            pdf.cell(0, 10, f"Branch: {session['branch']} | Year: {session['year']} | Div: {session['division']}", ln=True, align="C")
-            pdf.cell(0, 10, f"Date: {session['created_at'][:10]}", ln=True, align="C")
+            pdf.cell(0, 10, _pdf_safe(f"Branch: {session.get('branch')} | Year: {session.get('year')} | Div: {session.get('division')}"), ln=True, align="C")
+            pdf.cell(0, 10, _pdf_safe(f"Date: {created_str}"), ln=True, align="C")
             pdf.ln(10)
-            
+
             # Table Header
             pdf.set_font("Arial", "B", 12)
             pdf.cell(40, 10, "Roll No", 1)
             pdf.cell(80, 10, "Name", 1)
             pdf.cell(60, 10, "Marked At", 1)
             pdf.ln()
-            
+
             # Table Body
             pdf.set_font("Arial", "", 12)
             for _, row in df.iterrows():
-                pdf.cell(40, 10, str(row["Roll No"]), 1)
-                pdf.cell(80, 10, str(row["Name"]), 1)
-                pdf.cell(60, 10, str(row["Marked At"])[:19], 1)
+                pdf.cell(40, 10, _pdf_safe(row["Roll No"])[:20], 1)
+                pdf.cell(80, 10, _pdf_safe(row["Name"])[:40], 1)
+                pdf.cell(60, 10, _pdf_safe(row["Marked At"])[:19], 1)
                 pdf.ln()
-            
+
             # Total
             pdf.ln(10)
             pdf.set_font("Arial", "B", 12)
             pdf.cell(0, 10, f"Total Students Present: {len(df)}", ln=True)
 
-            pdf_output = pdf.output(dest='S')
+            pdf_output = pdf.output(dest="S")
+            if isinstance(pdf_output, str):
+                pdf_bytes = pdf_output.encode("latin-1")
+            else:
+                pdf_bytes = bytes(pdf_output)
             return Response(
-                content=pdf_output,
+                content=pdf_bytes,
                 media_type="application/pdf",
-                headers={"Content-Disposition": f"attachment; filename={filename}.pdf"}
+                headers={"Content-Disposition": f'attachment; filename="{filename}.pdf"'},
             )
 
         else:
             raise HTTPException(status_code=400, detail="Invalid format. Use 'csv' or 'pdf'.")
 
-    except Exception as e:
+    except HTTPException:
+        raise
+    except Exception:
         logger.exception(f"Error exporting session {session_id}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to export session attendance.")
 
 # ==================== NEW ENDPOINTS FOR STUDENT SELF-CAPTURE MODE ====================
 
@@ -1049,6 +1220,7 @@ async def validate_location(request: LocationValidationRequest):
 
         if request.student_lat is None or request.student_lon is None:
             raise HTTPException(status_code=400, detail="Student GPS coordinates are required for this session")
+        _validate_coordinates(request.student_lat, request.student_lon)
         
         # Determine geofence center (Priority: Teacher Location > Classroom Location)
         geofence_lat = session.get("teacher_latitude")
@@ -1085,9 +1257,9 @@ async def validate_location(request: LocationValidationRequest):
         
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception("Error validating location")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to validate location.")
 
 
 class StudentSelfCaptureRequest(BaseModel):
@@ -1225,6 +1397,7 @@ async def student_self_capture(
                     "message": "Your GPS location is required for this session.",
                     "location_valid": False
                 }
+            _validate_coordinates(student_lat, student_lon)
 
             # Try to get classroom coordinates as fallback (ONLY if not student capture mode)
             if session.get("class_name") and session.get("capture_mode") != "student":
@@ -1234,7 +1407,7 @@ async def student_self_capture(
                     classroom_lon = classroom.get("longitude")
 
             if session.get("capture_mode") == "student":
-                if not teacher_lat or not teacher_lon:
+                if teacher_lat is None or teacher_lon is None:
                     return {
                         "success": False,
                         "error": "Teacher location missing",
@@ -1244,16 +1417,16 @@ async def student_self_capture(
                 geofence_lat = teacher_lat
                 geofence_lon = teacher_lon
                 geofence_source = "teacher"
-            elif teacher_lat and teacher_lon:
+            elif teacher_lat is not None and teacher_lon is not None:
                 geofence_lat = teacher_lat
                 geofence_lon = teacher_lon
                 geofence_source = "teacher"
-            elif classroom_lat and classroom_lon:
+            elif classroom_lat is not None and classroom_lon is not None:
                 geofence_lat = classroom_lat
                 geofence_lon = classroom_lon
                 geofence_source = "classroom"
 
-            if geofence_lat and geofence_lon:
+            if geofence_lat is not None and geofence_lon is not None:
                 validation = geofencing_service.validate_location(
                     classroom_lat=geofence_lat,
                     classroom_lon=geofence_lon,
@@ -1266,7 +1439,7 @@ async def student_self_capture(
                     return {
                         "success": False,
                         "error": "Location validation failed",
-                        "message": "You are not in the classroom. Please be within 15m of the session location.",
+                        "message": "You are not in the classroom. Please be within the allowed session radius.",
                         "location_valid": False,
                         "distance": validation["distance_meters"],
                         "required_distance": session.get("geofence_radius", 15)
@@ -1284,7 +1457,7 @@ async def student_self_capture(
             geofence_source = "disabled"
         
         # 7. Process image and face recognition (SAME ENGINE as teacher mode)
-        contents = await file.read()
+        contents = await _read_upload_limited(file)
         nparr = np.frombuffer(contents, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         
@@ -1366,10 +1539,12 @@ async def student_self_capture(
                 "face_match": False
             }
         
-        # 10. Liveness detection using SAME detector as teacher mode
+        # 10. Liveness detection (fail closed on errors to prevent spoof bypass)
         try:
-            liveness_result = liveness_detector.quick_liveness_check(img)
-            
+            liveness_result = liveness_detector.verify_face_liveness(
+                img, bboxes[0][:4], threshold=ANTISPOOF_THRESHOLD
+            )
+
             if not liveness_result.is_live:
                 return {
                     "success": False,
@@ -1379,12 +1554,19 @@ async def student_self_capture(
                     "face_match": True,
                     "confidence": confidence,
                     "liveness_verified": False,
-                    "liveness_details": liveness_result.details
+                    "liveness_details": liveness_result.details,
                 }
         except Exception as e:
             logger.error(f"Liveness detection failed: {e}")
-            # Continue anyway - liveness is a bonus check
-        
+            return {
+                "success": False,
+                "error": "Liveness verification unavailable",
+                "message": "Could not complete liveness verification. Please try again in good lighting.",
+                "location_valid": location_verified,
+                "face_match": True,
+                "liveness_verified": False,
+            }
+
         # 11. Mark attendance with client IP + device_fingerprint
         mark_row = db.execute_returning(
             """
@@ -1410,11 +1592,11 @@ async def student_self_capture(
 
         if not mark_row:
             raise HTTPException(status_code=500, detail="Failed to mark attendance")
-        
-        # Track this device to prevent multiple submissions + set HttpOnly cookie
+
+        # Track this device to prevent multiple submissions + set signed HttpOnly cookie
         _mark_device_attendance(session_id, resolved_fp, student["name"], roll_number)
-        _set_device_cookie(response, session_id, resolved_fp)
-        
+        _set_device_cookie(response, session_id, resolved_fp, request=request)
+
         return {
             "success": True,
             "message": "Attendance marked successfully!",
@@ -1424,14 +1606,14 @@ async def student_self_capture(
             "location_valid": location_verified,
             "distance_meters": distance_from_classroom,
             "liveness_verified": True,
-            "face_match": True
+            "face_match": True,
         }
-        
+
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error in student self-capture for session {session_id}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to process student attendance.")
 
 
 def _process_student_frame_sync(contents: bytes, enrolled_vec: np.ndarray) -> Dict[str, Any]:
@@ -1591,6 +1773,16 @@ async def _prepare_student_verification(
         return {"ok": False, "response": {"success": False, "error": "Session not found", "face_detected": False}}
     if session.get("status") != "active":
         return {"ok": False, "response": {"success": False, "error": "Session ended", "face_detected": False}}
+    if session.get("capture_mode") != "student":
+        return {
+            "ok": False,
+            "response": {
+                "success": False,
+                "error": "Mode not allowed",
+                "message": "This session does not allow student self-capture.",
+                "face_detected": False,
+            },
+        }
 
     ip_res = await asyncio.to_thread(
         _validate_student_context,
@@ -1612,7 +1804,7 @@ async def _prepare_student_verification(
     if geofence_enabled:
         teacher_lat = session.get("teacher_latitude")
         teacher_lon = session.get("teacher_longitude")
-        if session.get("capture_mode") == "student" and (not teacher_lat or not teacher_lon):
+        if session.get("capture_mode") == "student" and (teacher_lat is None or teacher_lon is None):
             return {
                 "ok": False,
                 "response": {
@@ -1623,7 +1815,7 @@ async def _prepare_student_verification(
                 },
             }
 
-        if teacher_lat and teacher_lon:
+        if teacher_lat is not None and teacher_lon is not None:
             if student_lat is None or student_lon is None:
                 return {
                     "ok": False,
@@ -1631,6 +1823,16 @@ async def _prepare_student_verification(
                         "success": False,
                         "error": "Location required",
                         "message": "Your GPS location is required for this session.",
+                        "face_detected": False,
+                    },
+                }
+            if not (-90.0 <= float(student_lat) <= 90.0) or not (-180.0 <= float(student_lon) <= 180.0):
+                return {
+                    "ok": False,
+                    "response": {
+                        "success": False,
+                        "error": "Invalid coordinates",
+                        "message": "Invalid GPS coordinates provided.",
                         "face_detected": False,
                     },
                 }
@@ -1722,7 +1924,7 @@ async def student_recognize(
         if not prep["ok"]:
             return prep["response"]
 
-        contents = await file.read()
+        contents = await _read_upload_limited(file)
         result = await asyncio.to_thread(_process_student_frame_sync, contents, prep["enrolled_vec"])
 
         if not result.get("success"):
@@ -1757,7 +1959,7 @@ async def student_recognize(
             }
 
         _mark_device_attendance(session_id, resolved_fp, student_data["name"], roll_number)
-        _set_device_cookie(response, session_id, resolved_fp)
+        _set_device_cookie(response, session_id, resolved_fp, request=request)
         embedding_manager.mark_cached(session_id, student_id)
 
         return {
@@ -1775,9 +1977,11 @@ async def student_recognize(
             "latency_ms": result.get("latency_ms"),
             "message": "Attendance already marked!" if db_res.get("already_marked") else "Attendance marked!",
         }
-    except Exception as e:
-        logger.exception(f"Error in student recognize: {e}")
-        return {"success": False, "face_detected": False, "error": str(e)}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Error in student recognize")
+        return {"success": False, "face_detected": False, "error": "Recognition failed. Please try again."}
 
 
 @app.websocket("/ws/student-recognize/{session_id}/{roll_number}")
@@ -1801,8 +2005,10 @@ async def ws_student_recognize(
         await websocket.close(code=1013)
         return
 
-    forwarded = websocket.headers.get("x-forwarded-for")
-    client_ip = forwarded.split(",")[0].strip() if forwarded else (websocket.client.host if websocket.client else "unknown")
+    client_ip = _extract_client_ip(
+        websocket.headers,
+        websocket.client.host if websocket.client else "unknown",
+    )
     resolved_fp = _resolve_device_fp(session_id, websocket.headers, websocket.cookies, device_fp)
 
     prep = await _prepare_student_verification(
@@ -1886,34 +2092,34 @@ async def ws_student_recognize(
 
 
 @app.get("/sessions/{session_id}/student-link")
-async def get_student_capture_link(session_id: str):
+async def get_student_capture_link(
+    session_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """
-    Get the student self-capture link for a session.
+    Get the student self-capture link for a session (teacher/owner only).
     """
     try:
         session = await check_session_validity(session_id)
-        if not session:
-            raise HTTPException(status_code=404, detail="Session not found")
-        
-        # Generate the student capture URL
-        # This would typically be your frontend URL
-        base_url = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+        _verify_session_owner(session, current_user)
+
+        base_url = (os.environ.get("FRONTEND_URL") or "http://localhost:3000").rstrip("/")
         student_url = f"{base_url}/student-capture/{session_id}"
-        
+
         return {
             "session_id": session_id,
             "capture_mode": session.get("capture_mode"),
             "student_capture_url": student_url,
             "classroom": session.get("class_name"),
             "subject": session.get("subject"),
-            "status": session.get("status")
+            "status": session.get("status"),
         }
-        
+
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error getting student link for session {session_id}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to get student capture link.")
 
 
 @app.get("/classrooms/{room_no}/location")
@@ -1931,43 +2137,45 @@ async def get_classroom_location(room_no: str):
             "room_no": room_no,
             "latitude": classroom.get("latitude"),
             "longitude": classroom.get("longitude"),
-            "location_configured": classroom.get("latitude") is not None and classroom.get("longitude") is not None
+            "location_configured": classroom.get("latitude") is not None and classroom.get("longitude") is not None,
         }
-        
+
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error getting classroom location for {room_no}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to get classroom location.")
 
 
 # ============================================================================
-# TEACHER LOCATION MANAGEMENT (Temporary solution until classroom coordinates are configured)
+# TEACHER LOCATION MANAGEMENT
 # ============================================================================
 
 class UpdateTeacherLocationRequest(BaseModel):
     latitude: float
     longitude: float
 
+
 @app.post("/sessions/{session_id}/update-teacher-location")
-async def update_teacher_location(session_id: str, request: UpdateTeacherLocationRequest):
+async def update_session_teacher_location(
+    session_id: str,
+    request: UpdateTeacherLocationRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """
-    Update the teacher's location for a session.
-    This allows the teacher to reset the geofence center to their current location.
-    Useful if the teacher moves to a different spot in the classroom.
+    Update the teacher's location for a session (authenticated owner only).
     """
     try:
-        # Verify session exists and is active
+        _validate_coordinates(request.latitude, request.longitude)
         session = await check_session_validity(session_id)
-        if not session:
-            raise HTTPException(status_code=404, detail="Session not found")
-        
+        _verify_session_owner(session, current_user)
+
         if session.get("status") != "active":
             raise HTTPException(
                 status_code=403,
-                detail="Cannot update location for completed sessions"
+                detail="Cannot update location for completed sessions",
             )
-        
+
         if not _is_geofencing_enabled(session):
             return {
                 "success": True,
@@ -1975,7 +2183,6 @@ async def update_teacher_location(session_id: str, request: UpdateTeacherLocatio
                 "message": "Geofencing is disabled for this session",
             }
 
-        # Update teacher location
         now_utc = datetime.now(timezone.utc)
         updated_row = db.execute_returning(
             """
@@ -1998,32 +2205,30 @@ async def update_teacher_location(session_id: str, request: UpdateTeacherLocatio
             "message": "Teacher location updated successfully",
             "latitude": request.latitude,
             "longitude": request.longitude,
-            "updated_at": now_utc.isoformat()
+            "updated_at": now_utc.isoformat(),
         }
-        
+
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error updating teacher location for session {session_id}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to update teacher location.")
 
 
 @app.get("/sessions/{session_id}/geofence-info")
 async def get_geofence_info(session_id: str):
     """
     Get geofence information for a session.
-    Shows the current geofence center (teacher or classroom) and radius.
     """
     try:
         session = await check_session_validity(session_id)
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
-        
-        # Determine geofence source
+
         use_teacher_location = session.get("use_teacher_location", True)
         teacher_lat = session.get("teacher_latitude")
         teacher_lon = session.get("teacher_longitude")
-        
+
         geofence_info = {
             "session_id": session_id,
             "radius_meters": session.get("geofence_radius", 15),
@@ -2031,28 +2236,27 @@ async def get_geofence_info(session_id: str):
             "center_latitude": None,
             "center_longitude": None,
             "location_captured_at": session.get("location_captured_at"),
-            "use_teacher_location": use_teacher_location
+            "use_teacher_location": use_teacher_location,
         }
-        
-        if use_teacher_location and teacher_lat and teacher_lon:
+
+        if use_teacher_location and teacher_lat is not None and teacher_lon is not None:
             geofence_info["geofence_source"] = "teacher"
             geofence_info["center_latitude"] = teacher_lat
             geofence_info["center_longitude"] = teacher_lon
         elif session.get("class_name"):
-            # Try to get classroom location
             classroom = db.fetch_one("SELECT * FROM classrooms WHERE room_no = %s", (session.get("class_name"),))
-            if classroom and classroom.get("latitude"):
+            if classroom and classroom.get("latitude") is not None:
                 geofence_info["geofence_source"] = "classroom"
                 geofence_info["center_latitude"] = classroom.get("latitude")
                 geofence_info["center_longitude"] = classroom.get("longitude")
-        
+
         return geofence_info
-        
+
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error getting geofence info for session {session_id}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch geofence information.")
 
 
 # ============================================================================
@@ -2064,25 +2268,21 @@ class TeacherLocationUpdateRequest(BaseModel):
     teacher_lat: float
     teacher_lon: float
 
+
 @app.post("/update-teacher-location")
-async def update_teacher_location(request: TeacherLocationUpdateRequest):
+async def update_teacher_location_realtime(
+    request: TeacherLocationUpdateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """
-    Update teacher's real-time location for active sessions.
-    This enables dynamic geofencing where the classroom center moves with the teacher.
+    Update teacher's real-time location for active sessions (authenticated owner only).
     """
     try:
-        # Validate coordinates
-        if not (-90 <= request.teacher_lat <= 90):
-            raise HTTPException(status_code=400, detail="Invalid latitude. Must be between -90 and 90.")
-        if not (-180 <= request.teacher_lon <= 180):
-            raise HTTPException(status_code=400, detail="Invalid longitude. Must be between -180 and 180.")
-        
-        # Get session
-        session = db.fetch_one("SELECT * FROM sessions WHERE id = %s", (request.session_id,))
-        if not session:
-            raise HTTPException(status_code=404, detail="Session not found")
+        _validate_coordinates(request.teacher_lat, request.teacher_lon)
 
-        # Only update active sessions
+        session = db.fetch_one("SELECT * FROM sessions WHERE id = %s", (request.session_id,))
+        _verify_session_owner(session, current_user)
+
         if session.get("status") != "active":
             raise HTTPException(status_code=400, detail="Cannot update location for inactive session")
 
@@ -2093,7 +2293,6 @@ async def update_teacher_location(request: TeacherLocationUpdateRequest):
                 "message": "Geofencing is disabled for this session",
             }
 
-        # Update teacher location with 5 decimal precision as requested
         updated_row = db.execute_returning(
             """
             UPDATE sessions
@@ -2107,40 +2306,65 @@ async def update_teacher_location(request: TeacherLocationUpdateRequest):
 
         if not updated_row:
             logger.warning(f"Update location successful but no data returned for session {request.session_id}")
-        
-        logger.info(f"Updated teacher location for session {request.session_id}: ({request.teacher_lat}, {request.teacher_lon})")
-        
+
+        logger.info(f"Updated teacher location for session {request.session_id}")
+
         return {
             "success": True,
             "message": "Teacher location updated successfully",
             "teacher_latitude": request.teacher_lat,
-            "teacher_longitude": request.teacher_lon
+            "teacher_longitude": request.teacher_lon,
         }
-        
+
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error updating teacher location for session {request.session_id}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to update teacher location.")
 
 
 # ============================================================================
 # ATTENDANCE TRACKING (Production: Prevent multiple submissions)
 # ============================================================================
 
-# In-memory store for tracking attendance submissions (session_id -> set of device fingerprints)
-# Note: This is cleared on server restart. For persistent tracking, use Redis or database.
 _attendance_tracking: Dict[str, Dict[str, Any]] = {}
 
+
+def _normalize_ip(raw_ip: Optional[str]) -> Optional[str]:
+    if not raw_ip:
+        return None
+    candidate = raw_ip.strip()
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return None
+
+
+def _extract_client_ip(headers: Any, fallback_host: str = "unknown") -> str:
+    """Resolve client IP safely, validating IP syntax and respecting TRUST_PROXY_HEADERS."""
+    if TRUST_PROXY_HEADERS and headers:
+        # Prefer single-hop proxy headers set by reverse proxies (CF/Fly/Render/HF), then X-Forwarded-For
+        for hdr in ("x-real-ip", "cf-connecting-ip"):
+            val = _normalize_ip(headers.get(hdr))
+            if val:
+                return val
+        forwarded = headers.get("x-forwarded-for")
+        if forwarded:
+            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+            # Use the right-most valid IP appended by our reverse proxy when multiple hops exist
+            for part in reversed(parts):
+                valid_ip = _normalize_ip(part)
+                if valid_ip:
+                    return valid_ip
+    return _normalize_ip(fallback_host) or "unknown"
+
+
 def _get_client_ip(request: Request) -> str:
-    """Get the client's real IP address, handling proxies."""
-    # Check X-Forwarded-For header first (standard for proxies like Render/Vercel)
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    
-    # Fallback to direct connection IP
-    return request.client.host if request.client else "unknown"
+    return _extract_client_ip(
+        request.headers,
+        request.client.host if request.client else "unknown",
+    )
+
 
 def _device_cookie_name(session_id: str) -> str:
     safe_id = "".join(ch for ch in str(session_id) if ch.isalnum() or ch in ("-", "_"))[:40]
@@ -2153,29 +2377,40 @@ def _resolve_device_fp(
     cookies: Any,
     explicit_fp: Optional[str] = None,
 ) -> str:
-    """Resolve persistent hardware/cookie fingerprint across IP, DNS, and incognito changes."""
-    cookie_val = cookies.get(_device_cookie_name(session_id)) if cookies else None
+    """Resolve persistent hardware/cookie fingerprint; prefer server-signed HttpOnly cookie."""
+    raw_cookie = cookies.get(_device_cookie_name(session_id)) if cookies else None
+    verified_cookie = verify_cookie_value(session_id, raw_cookie)
     header_fp = headers.get("x-device-fp") if headers else None
-    fp = (explicit_fp or header_fp or cookie_val or "").strip()
+    # Prioritize server-signed HttpOnly cookie over client-supplied query/header values
+    fp = (verified_cookie or explicit_fp or header_fp or "").strip()
     if fp:
         return fp[:128]
-    forwarded = headers.get("x-forwarded-for") if headers else None
-    client_ip = forwarded.split(",")[0].strip() if forwarded else "unknown"
+    client_ip = _extract_client_ip(headers, "unknown")
     user_agent = headers.get("user-agent", "") if headers else ""
     return hashlib.sha256(f"{client_ip}:{user_agent}".encode("utf-8")).hexdigest()[:32]
 
 
-def _set_device_cookie(response: Optional[Response], session_id: str, device_fp: str):
+def _set_device_cookie(
+    response: Optional[Response],
+    session_id: str,
+    device_fp: str,
+    request: Optional[Request] = None,
+):
     if response is None or not device_fp:
         return
     try:
+        is_https = False
+        if request is not None:
+            proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
+            is_https = proto == "https"
+        signed_val = sign_cookie_value(session_id, device_fp)
         response.set_cookie(
             key=_device_cookie_name(session_id),
-            value=device_fp,
+            value=signed_val,
             max_age=86400,
             httponly=True,
-            samesite="lax",
-            secure=False,
+            samesite="none" if is_https else "lax",
+            secure=is_https,
         )
     except Exception as cookie_err:
         logger.debug(f"Could not set device cookie: {cookie_err}")
@@ -2263,11 +2498,11 @@ async def check_attendance_status(
         }
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error checking attendance status for session {session_id}")
         return {
             "already_marked": False,
-            "error": str(e),
+            "error": "Unable to verify attendance status.",
         }
 
 
@@ -2336,9 +2571,9 @@ async def check_roll_attendance(
         }
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception(f"Error checking roll attendance for session {session_id}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to check roll attendance.")
 
 
 def _mark_device_attendance(session_id: str, device_id: str, student_name: str, roll_number: str):
@@ -2371,6 +2606,8 @@ class LoginRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     email: str
     new_password: str
+    current_password: Optional[str] = None
+    reset_code: Optional[str] = None
 
 
 class SessionCreateDirect(BaseModel):
@@ -2398,8 +2635,14 @@ class ManualAttendanceRequest(BaseModel):
 
 
 @app.post("/auth/signup")
-async def signup(payload: SignupRequest):
-    email = payload.email.strip().lower()
+async def signup(payload: SignupRequest, request: Request):
+    client_ip = _get_client_ip(request)
+    _enforce_rate_limit(f"signup:{client_ip}", max_requests=10, window_seconds=300)
+
+    email = validate_email(payload.email)
+    validate_password_strength(payload.password)
+    full_name = (payload.full_name or "").strip()[:120]
+
     existing = db.fetch_one("SELECT id FROM users WHERE lower(email) = %s", (email,))
     if existing:
         raise HTTPException(status_code=400, detail="An account with this email already exists")
@@ -2411,7 +2654,7 @@ async def signup(payload: SignupRequest):
         VALUES (%s, %s, %s, 'teacher')
         RETURNING id, email, full_name, role, created_at
         """,
-        (email, pw_hash, payload.full_name or ""),
+        (email, pw_hash, full_name),
     )
     if not user:
         raise HTTPException(status_code=500, detail="Failed to create user")
@@ -2421,17 +2664,14 @@ async def signup(payload: SignupRequest):
 
 
 @app.post("/auth/login")
-async def login(payload: LoginRequest):
-    email = payload.email.strip().lower()
-    user = db.fetch_one("SELECT * FROM users WHERE lower(email) = %s", (email,))
-    if not user:
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+async def login(payload: LoginRequest, request: Request):
+    client_ip = _get_client_ip(request)
+    email = validate_email(payload.email)
+    _enforce_rate_limit(f"login:{client_ip}:{email}", max_requests=10, window_seconds=300)
 
-    if not user.get("password_hash"):
-        raise HTTPException(
-            status_code=401,
-            detail="Account migrated from Supabase. Please set a new password using Forgot/Reset Password.",
-        )
+    user = db.fetch_one("SELECT * FROM users WHERE lower(email) = %s", (email,))
+    if not user or not user.get("password_hash"):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
 
     if not verify_password(payload.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -2447,9 +2687,44 @@ async def login(payload: LoginRequest):
 
 
 @app.post("/auth/reset-password")
-async def reset_password(payload: ResetPasswordRequest):
-    email = payload.email.strip().lower()
-    user = db.fetch_one("SELECT id FROM users WHERE lower(email) = %s", (email,))
+async def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_user),
+):
+    """
+    Secure password update endpoint:
+    - Authenticated users may update their own password after verifying current_password.
+    - Out-of-band resets require a valid server-configured ADMIN_RESET_SECRET in reset_code.
+    Unauthenticated password overwrites are strictly rejected.
+    """
+    client_ip = _get_client_ip(request)
+    email = validate_email(payload.email)
+    _enforce_rate_limit(f"reset:{client_ip}:{email}", max_requests=5, window_seconds=300)
+    validate_password_strength(payload.new_password)
+
+    user = db.fetch_one("SELECT id, email, password_hash FROM users WHERE lower(email) = %s", (email,))
+
+    has_valid_admin_code = bool(
+        ADMIN_RESET_SECRET
+        and payload.reset_code
+        and hmac.compare_digest(payload.reset_code.strip(), ADMIN_RESET_SECRET)
+    )
+
+    is_authenticated_owner = bool(
+        current_user
+        and user
+        and str(current_user.get("id")) == str(user["id"])
+        and payload.current_password
+        and verify_password(payload.current_password, user.get("password_hash"))
+    )
+
+    if not (has_valid_admin_code or is_authenticated_owner):
+        raise HTTPException(
+            status_code=403,
+            detail="Password reset requires either your current password while signed in or a valid administrator reset code.",
+        )
+
     if not user:
         raise HTTPException(status_code=404, detail="No account found with this email")
 
@@ -2478,9 +2753,9 @@ async def get_metadata():
             "divisions": divisions,
             "subjects": subjects,
         }
-    except Exception as e:
+    except Exception:
         logger.exception("Error fetching metadata")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch metadata.")
 
 
 @app.get("/dashboard/stats")
@@ -2511,9 +2786,9 @@ async def get_dashboard_stats(current_user: Dict[str, Any] = Depends(get_current
             "activeSessions": active_cnt,
             "recentSessions": recent,
         }
-    except Exception as e:
+    except Exception:
         logger.exception("Error fetching dashboard stats")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to fetch dashboard stats.")
 
 
 @app.post("/sessions")
@@ -2523,6 +2798,10 @@ async def create_session_direct(
 ):
     """Create a new attendance session from the authenticated teacher dashboard."""
     try:
+        capture_mode = _validate_capture_mode(payload.capture_mode) or "teacher"
+        _validate_coordinates(payload.teacher_latitude, payload.teacher_longitude)
+        _validate_geofence_radius(payload.geofence_radius)
+
         now_utc = datetime.now(timezone.utc)
         created = db.execute_returning(
             """
@@ -2536,19 +2815,19 @@ async def create_session_direct(
             """,
             (
                 current_user["id"],
-                payload.branch,
-                payload.year,
-                payload.division,
-                payload.subject,
+                payload.branch.strip(),
+                payload.year.strip(),
+                payload.division.strip(),
+                (payload.subject or "General").strip(),
                 payload.class_name,
                 payload.start_time,
                 payload.end_time,
                 payload.teacher_latitude,
                 payload.teacher_longitude,
-                now_utc if payload.teacher_latitude and payload.teacher_longitude else None,
+                now_utc if payload.teacher_latitude is not None and payload.teacher_longitude is not None else None,
                 payload.geofence_radius,
                 payload.use_teacher_location,
-                payload.capture_mode,
+                capture_mode,
             ),
         )
         if not created:
@@ -2556,14 +2835,14 @@ async def create_session_direct(
         return created
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         logger.exception("Error creating session")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to create session.")
 
 
 @app.get("/sessions/{session_id}")
 async def get_session_by_id(session_id: str):
-    """Fetch a single session by ID."""
+    """Fetch a single session by ID (public fields needed for student/teacher views)."""
     session = db.fetch_one("SELECT * FROM sessions WHERE id = %s", (session_id,))
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -2576,15 +2855,22 @@ async def update_session_by_id(
     payload: SessionUpdate,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Update session status or capture_mode."""
+    """Update session status or capture_mode (session owner or admin only)."""
+    existing = db.fetch_one("SELECT id, teacher_id FROM sessions WHERE id = %s", (session_id,))
+    _verify_session_owner(existing, current_user)
+
     updates = []
     params: List[Any] = []
     if payload.status is not None:
+        cleaned_status = payload.status.strip().lower()
+        if cleaned_status not in ("active", "completed"):
+            raise HTTPException(status_code=400, detail="Invalid status. Must be 'active' or 'completed'.")
         updates.append("status = %s")
-        params.append(payload.status)
+        params.append(cleaned_status)
     if payload.capture_mode is not None:
+        cleaned_mode = _validate_capture_mode(payload.capture_mode)
         updates.append("capture_mode = %s")
-        params.append(payload.capture_mode)
+        params.append(cleaned_mode)
 
     if not updates:
         raise HTTPException(status_code=400, detail="No fields to update")
@@ -2597,7 +2883,7 @@ async def update_session_by_id(
     if not updated:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    if payload.status == "completed":
+    if updated.get("status") == "completed":
         if embedding_manager:
             embedding_manager.clear_cache(session_id)
         stream_tracker.clear(session_id)
@@ -2610,10 +2896,9 @@ async def delete_session_by_id(
     session_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Delete an attendance session and its attendance records."""
-    existing = db.fetch_one("SELECT id FROM sessions WHERE id = %s", (session_id,))
-    if not existing:
-        raise HTTPException(status_code=404, detail="Session not found")
+    """Delete an attendance session and its attendance records (session owner or admin only)."""
+    existing = db.fetch_one("SELECT id, teacher_id FROM sessions WHERE id = %s", (session_id,))
+    _verify_session_owner(existing, current_user)
 
     db.execute("DELETE FROM attendance_records WHERE session_id = %s", (session_id,))
     db.execute("DELETE FROM sessions WHERE id = %s", (session_id,))
@@ -2627,20 +2912,31 @@ async def delete_session_by_id(
 
 @app.get("/sessions/{session_id}/students")
 async def get_session_students(session_id: str, include_descriptors: bool = False):
-    """Fetch students belonging to a session's class (branch, year, division)."""
+    """Fetch students belonging to a session's class without exposing raw biometric embeddings."""
     session = db.fetch_one("SELECT * FROM sessions WHERE id = %s", (session_id,))
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    cols = "id, name, roll_no, face_descriptor" if include_descriptors else "id, name, roll_no"
-    students = db.fetch_all(
-        f"""
-        SELECT {cols} FROM students
-        WHERE branch ILIKE %s AND year ILIKE %s AND division ILIKE %s
-        ORDER BY roll_no
-        """,
-        (session["branch"], session["year"], session["division"]),
-    )
+    # Never expose raw face_descriptor vectors over HTTP; return only enrollment boolean when requested
+    if include_descriptors:
+        students = db.fetch_all(
+            """
+            SELECT id, name, roll_no, (face_descriptor IS NOT NULL) AS has_face_enrolled
+            FROM students
+            WHERE branch ILIKE %s AND year ILIKE %s AND division ILIKE %s
+            ORDER BY roll_no
+            """,
+            (session["branch"], session["year"], session["division"]),
+        )
+    else:
+        students = db.fetch_all(
+            """
+            SELECT id, name, roll_no FROM students
+            WHERE branch ILIKE %s AND year ILIKE %s AND division ILIKE %s
+            ORDER BY roll_no
+            """,
+            (session["branch"], session["year"], session["division"]),
+        )
     return {"total_count": len(students), "students": students}
 
 
@@ -2650,13 +2946,31 @@ async def mark_attendance_manual(
     payload: ManualAttendanceRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Manually mark attendance for a list of student IDs."""
+    """Manually mark attendance for a list of student IDs (session owner or admin only)."""
+    session = await check_session_validity(session_id)
+    _verify_session_owner(session, current_user)
+
+    if session.get("status") != "active":
+        raise HTTPException(status_code=403, detail="Cannot mark attendance for an inactive session.")
+
     if not payload.student_ids:
         return {"marked": 0, "already_marked": 0}
+
+    # Restrict manual marking strictly to students belonging to this session's class
+    class_students = db.fetch_all(
+        """
+        SELECT id FROM students
+        WHERE branch ILIKE %s AND year ILIKE %s AND division ILIKE %s
+        """,
+        (session["branch"], session["year"], session["division"]),
+    )
+    allowed_ids = {str(r["id"]) for r in class_students}
 
     marked = 0
     already_marked = 0
     for sid in payload.student_ids:
+        if str(sid) not in allowed_ids:
+            continue
         row = db.execute_returning(
             """
             INSERT INTO attendance_records (session_id, student_id, verification_method)
@@ -2830,7 +3144,7 @@ async def upload_student_photo(
     if not student:
         raise HTTPException(status_code=404, detail="Student not found.")
 
-    contents = await file.read()
+    contents = await _read_upload_limited(file)
     nparr = np.frombuffer(contents, np.uint8)
     img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     if img is None:
@@ -3037,8 +3351,9 @@ async def bulk_roll_update(
             res = db.execute("UPDATE students SET roll_no = %s WHERE id = %s", (new_roll, s_id))
             if res > 0:
                 updated_count += 1
-        except Exception as e:
-            errors.append(f"Student ID {s_id}: {str(e)}")
+        except Exception:
+            logger.exception(f"Bulk roll update failed for student {s_id}")
+            errors.append(f"Student ID {s_id}: update failed")
 
     if embedding_manager:
         embedding_manager.cache.clear()
@@ -3130,7 +3445,6 @@ async def delete_subject(
 
 if __name__ == "__main__":
     import uvicorn
-    # Use 8000 as a default if PORT is not set (local dev), but Railway will provide PORT
     port = int(os.environ.get("PORT", 8000))
-    # Enable reload for local development
-    uvicorn.run("main:app", host="0.0.0.0", port=port, log_level="info", reload=True)
+    dev_reload = os.environ.get("DEV_RELOAD", "").strip().lower() == "true"
+    uvicorn.run("main:app", host="0.0.0.0", port=port, log_level="info", reload=dev_reload)

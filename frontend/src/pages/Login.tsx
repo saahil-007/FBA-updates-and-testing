@@ -13,6 +13,7 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetCode, setResetCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [resetMode, setResetMode] = useState(false);
   const navigate = useNavigate();
@@ -25,12 +26,26 @@ const Login = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (resetMode) {
+      if (!resetCode.trim()) {
+        toast.error("An administrator reset code is required to reset a password.");
+        return;
+      }
+      if (password.length < 8 || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+        toast.error("Password must be at least 8 characters and include an uppercase letter and a number.");
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
       if (resetMode) {
-        await authApi.resetPassword(email, password);
+        await authApi.resetPassword(email, password, resetCode.trim());
         toast.success("Password updated! Please sign in with your new password.");
+        setResetCode("");
+        setPassword("");
         setResetMode(false);
       } else {
         await authApi.login(email, password);
@@ -76,12 +91,31 @@ const Login = () => {
             />
           </div>
 
+          {resetMode && (
+            <div className="space-y-2">
+              <Label htmlFor="resetCode">Admin Reset Code</Label>
+              <Input
+                id="resetCode"
+                type="password"
+                placeholder="Enter administrator reset code"
+                value={resetCode}
+                onChange={(e) => setResetCode(e.target.value)}
+                className="h-12 bg-card border-border"
+                autoComplete="off"
+                required
+              />
+            </div>
+          )}
+
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="password">{resetMode ? "New Password" : "Password"}</Label>
               <button
                 type="button"
-                onClick={() => setResetMode(!resetMode)}
+                onClick={() => {
+                  setResetMode(!resetMode);
+                  setResetCode("");
+                }}
                 className="text-sm text-primary hover:underline"
               >
                 {resetMode ? "Back to Sign In" : "Forgot / Reset password?"}

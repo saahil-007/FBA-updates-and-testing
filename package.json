@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "postinstall": "npm --prefix frontend install --no-audit --no-fund",
     "dev": "npm --prefix frontend run dev -- --port 3000 --host 0.0.0.0",
     "build": "npm --prefix frontend run build",
     "preview": "npm --prefix frontend run preview -- --port 3000 --host 0.0.0.0",

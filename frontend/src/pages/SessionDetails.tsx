@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, ArrowLeft, FileText, Table as TableIcon, Users, CheckCircle2, Link as LinkIcon, Share2 } from "lucide-react";
 import { toast } from "sonner";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getAuthHeaders } from "@/lib/api";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 
 import { API_URL } from "@/config";
@@ -47,7 +47,9 @@ const SessionDetails = () => {
   const handleExport = async (format: 'csv' | 'pdf') => {
     try {
       setExporting(format);
-      const response = await fetch(`${API_URL}/sessions/${sessionId}/export/${format}`);
+      const response = await fetch(`${API_URL}/sessions/${sessionId}/export/${format}`, {
+        headers: getAuthHeaders(),
+      });
       if (!response.ok) throw new Error("Export failed");
       
       const blob = await response.blob();
@@ -219,7 +221,7 @@ const SessionDetails = () => {
               </div>
             ) : (
               <div className="divide-y divide-border">
-                {attendance
+                {[...attendance]
                   .sort((a, b) => a.roll_no.localeCompare(b.roll_no))
                   .map((record, index) => (
                     <div key={record.student_id} className="flex items-center justify-between p-4">

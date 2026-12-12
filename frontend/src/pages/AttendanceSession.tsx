@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getAuthHeaders } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -53,7 +53,7 @@ const AttendanceSession = () => {
     fetchSessionDetails();
     fetchPresentStudents();
     if (isV1 && sessionId) {
-      void fetch(`${API_URL}/load-session-embeddings/${sessionId}`, { method: "POST" }).catch(() => {});
+      void apiFetch(`/load-session-embeddings/${sessionId}`, { method: "POST" }).catch(() => {});
     }
   }, [sessionId, isV1]);
 
@@ -225,7 +225,7 @@ const AttendanceSession = () => {
         body: JSON.stringify({ status: "completed" }),
       });
       toast.success("Session ended and saved");
-      fetch(`${API_URL}/clear-session-cache/${sessionId}`, { method: 'POST' }).catch(console.error);
+      void apiFetch(`/clear-session-cache/${sessionId}`, { method: "POST" }).catch(console.error);
       setSession((prev: any) => ({ ...prev, status: 'completed' }));
     } catch {
       toast.error("Failed to end session");
@@ -264,7 +264,9 @@ const AttendanceSession = () => {
   const handleExport = async (format: 'csv' | 'pdf') => {
     try {
       setExporting(format);
-      const response = await fetch(`${API_URL}/sessions/${sessionId}/export/${format}`);
+      const response = await fetch(`${API_URL}/sessions/${sessionId}/export/${format}`, {
+        headers: getAuthHeaders(),
+      });
       if (!response.ok) throw new Error("Export failed");
       
       const blob = await response.blob();
@@ -327,13 +329,13 @@ const AttendanceSession = () => {
     }
   };
 
-  const shareToWhatsApp = () => {
+  const getWhatsAppShareUrl = () => {
     const link = getStudentCaptureLink();
     const locationNote = geofencingEnabled
       ? "⚠️ You must be within the classroom to mark attendance."
       : "📍 Remote verification enabled (no GPS location check required).";
-    const text = `📚 Attendance Session Opened!%0A%0ASubject: ${session?.subject || 'N/A'}%0AClass: ${session?.branch} ${session?.year} Div ${session?.division}%0A%0AMark your attendance here:%0A${link}%0A%0A${locationNote}`;
-    window.open(`https://wa.me/?text=${text}`, '_blank');
+    const text = `📚 Attendance Session Opened!\n\nSubject: ${session?.subject || 'N/A'}\nClass: ${session?.branch || ''} ${session?.year || ''} Div ${session?.division || ''}\n\nMark your attendance here:\n${link}\n\n${locationNote}`;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
   };
 
   if (loading) {
@@ -476,11 +478,17 @@ const AttendanceSession = () => {
                   </Button>
                 </div>
                 <Button 
-                  onClick={shareToWhatsApp}
+                  asChild
                   className="w-full"
                   variant="outline"
                 >
-                  Share to WhatsApp
+                  <a
+                    href={getWhatsAppShareUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Share to WhatsApp
+                  </a>
                 </Button>
               </CardContent>
             </Card>
@@ -768,7 +776,7 @@ const AttendanceSession = () => {
               </div>
             ) : (
               <div className="divide-y divide-border">
-                {presentStudents
+                {[...presentStudents]
                   .sort((a, b) => a.roll_no.localeCompare(b.roll_no))
                   .map((student, index) => (
                     <div key={student.id} className="flex items-center justify-between p-4">

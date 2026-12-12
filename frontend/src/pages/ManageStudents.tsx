@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { apiFetch, getStoredUser, getToken } from "@/lib/api";
+import { apiFetch, getStoredUser } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -134,6 +134,15 @@ export default function ManageStudents() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+  // Revoke object URL whenever preview changes or component unmounts
+  useEffect(() => {
+    return () => {
+      if (photoPreview) {
+        URL.revokeObjectURL(photoPreview);
+      }
+    };
+  }, [photoPreview]);
 
   // Delete student modal state
   const [studentToDelete, setStudentToDelete] = useState<StudentRecord | null>(null);
@@ -323,6 +332,12 @@ export default function ManageStudents() {
       return;
     }
 
+    const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+    if (file.size > MAX_PHOTO_BYTES) {
+      toast.error("Image is too large. Maximum allowed size is 10 MB.");
+      return;
+    }
+
     setPhotoFile(file);
     const url = URL.createObjectURL(file);
     setPhotoPreview(url);
@@ -340,19 +355,10 @@ export default function ManageStudents() {
       const formData = new FormData();
       formData.append("file", photoFile);
 
-      const token = getToken() || "";
-      const response = await fetch(`${API_URL}/students/${activeStudentForPhoto.id}/photo`, {
+      const data = await apiFetch(`/students/${activeStudentForPhoto.id}/photo`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
         body: formData,
       });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.detail || "Failed to process face photo");
-      }
 
       toast.success(data.message || "Face enrolled successfully!", {
         icon: <CheckCircle2 className="w-5 h-5 text-green-500" />,

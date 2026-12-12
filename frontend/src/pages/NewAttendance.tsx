@@ -234,7 +234,7 @@ const NewAttendance = () => {
       });
 
       // Pre-warm backend RAM embedding cache in background without blocking modal transition
-      void fetch(`${API_URL}/load-session-embeddings/${data.id}`, { method: 'POST' }).catch(() => {});
+      void apiFetch(`/load-session-embeddings/${data.id}`, { method: "POST" }).catch(() => {});
 
       toast.success("Session created successfully");
       setCreatedSessionId(data.id);

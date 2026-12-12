@@ -279,7 +279,7 @@ const StudentListView = () => {
               </div>
             ) : (
               <div className="divide-y divide-border">
-                {presentStudents
+                {[...presentStudents]
                   .sort((a, b) => a.roll_no.localeCompare(b.roll_no))
                   .map((student, index) => (
                     <div key={student.id} className="flex items-center justify-between p-4">

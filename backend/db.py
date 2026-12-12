@@ -72,21 +72,29 @@ class Database:
 
 def _resolve_dsn_hostaddr(dsn: str) -> str:
     """If local DNS fails to resolve the Neon host, fall back to Google DoH."""
+    import ipaddress
+    import re
+
     try:
         parsed = urlparse(dsn)
         host = parsed.hostname
-        if not host:
+        if not host or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host):
             return dsn
         try:
             socket.getaddrinfo(host, parsed.port or 5432)
             return dsn
         except socket.gaierror:
-            resp = requests.get(f"https://dns.google/resolve?name={host}&type=A", timeout=5)
+            resp = requests.get(
+                "https://dns.google/resolve",
+                params={"name": host, "type": "A"},
+                timeout=5,
+            )
             answers = resp.json().get("Answer", [])
             for ans in answers:
                 if ans.get("type") == 1 and ans.get("data"):
+                    ip_str = str(ipaddress.IPv4Address(str(ans["data"]).strip()))
                     sep = "&" if "?" in dsn else "?"
-                    return f"{dsn}{sep}hostaddr={ans['data']}"
+                    return f"{dsn}{sep}hostaddr={ip_str}"
     except Exception:
         pass
     return dsn

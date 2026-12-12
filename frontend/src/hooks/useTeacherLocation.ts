@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { toast } from 'sonner';
 import { API_URL } from '../config';
+import { getAuthHeaders } from '../lib/api';
 
 interface Location {
   lat: number;
@@ -22,7 +23,7 @@ export const useTeacherLocation = ({
   const [error, setError] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const watchIdRef = useRef<number | null>(null);
-  const updateTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const updateTeacherLocation = async (newLocation: Location) => {
     if (!enabled || isUpdating) return;
@@ -31,7 +32,10 @@ export const useTeacherLocation = ({
     try {
       const response = await fetch(`${API_URL}/update-teacher-location`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
         body: JSON.stringify({
           session_id: sessionId,
           teacher_lat: newLocation.lat,
