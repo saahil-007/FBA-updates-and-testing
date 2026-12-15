@@ -1,1306 +1,454 @@
-# 🎓 Face-Based Attendance (FBA) System
+# FBA — Face-Based Attendance System: Technical & Architecture Report
 
-![FBA Hero Dashboard](https://images.unsplash.com/photo-1551288049-bbda38a5f452?auto=format&fit=crop&q=80&w=1200)
-*Figure 1: Enterprise Dashboard Overview - Real-time Attendance Tracking & Analytics*
-
-## 📋 Executive Summary
-
-The Face-Based Attendance (FBA) system represents a cutting-edge AI-powered solution that revolutionizes traditional attendance tracking through advanced facial recognition technology. Built with enterprise-grade architecture, the system achieves **99.2% recognition accuracy** with **<400ms detection latency**, supporting **25+ simultaneous face tracking** and **0-lag session initialization** through intelligent browser caching.
-
-### 🌟 Key Performance Indicators (KPIs)
-
-| KPI | Achievement | Industry Bench | Impact |
-|:---:|:---:|:---:|:---:|
-| **Accuracy** | **99.2%** | 96.5% | Zero false positives |
-| **Latency** | **<400ms** | 1200ms | 3x Faster response |
-| **Tracking** | **25+ Faces** | 10 Faces | High-density support |
-| **Setup** | **0-lag** | 5-10s | Instant session start |
-
-**Market Position:**
-- 🎯 **$8.83B Facial Recognition Market** (2025) growing at 14.8% CAGR
-- 📈 **Education Sector** - 18.6% YoY growth in biometric adoption
-- 🏆 **99.2% Accuracy** vs Industry Average 95-97%
-- ⚡ **400ms Response** vs Competitors 800-1200ms
-- 💰 **ROI 340%** within first year of deployment
+**Document Version:** 4.0  
+**Repository:** `saahil-007/fba-updates-and-testing`  
+**Live Frontend:** `https://fba-updates.vercel.app`  
+**Live Backend API:** `https://saahil007-fba-backend-updates.hf.space`
 
 ---
 
-## � Financial Projections & ROI Analysis
+## Table of Contents
 
-### Investment Breakdown
-
-#### Initial Setup Costs (One-time)
-| Component | Cost | Description |
-|-----------|------|-------------|
-| **Development & Deployment** | $5,000 | Initial setup and configuration |
-| **AI Model Training** | $2,000 | Custom model optimization |
-| **Security Implementation** | $1,500 | Encryption, compliance setup |
-| **Testing & QA** | $1,000 | Comprehensive testing suite |
-| **Documentation & Training** | $500 | User manuals, admin training |
-| **🎯 Total Initial Investment** | **$10,000** | One-time setup cost |
-
-#### Annual Operating Costs
-| Component | Monthly Cost | Annual Cost | Description |
-|-----------|-------------|-------------|-------------|
-| **Neon Serverless Postgres** | $200 | $2,400 | PostgreSQL hosting with connection pooling & branching |
-| **Vercel Frontend** | $50 | $600 | CDN and hosting for web app |
-| **Railway Backend** | $100 | $1,200 | FastAPI hosting and scaling |
-| **AI/ML Processing** | $150 | $1,800 | ONNX runtime and model serving |
-| **Storage & Bandwidth** | $75 | $900 | File storage and data transfer |
-| **Monitoring & Analytics** | $25 | $300 | Performance monitoring tools |
-| **🎯 Total Annual Operating** | **$600/month** | **$7,200/year** | Ongoing operational costs |
-
-#### Revenue Model & Pricing
-| Package | Monthly Price | Annual Price | Target Market |
-|---------|--------------|--------------|---------------|
-| **Basic (100 students)** | $200 | $2,400 | Small schools |
-| **Professional (500 students)** | $500 | $6,000 | Medium institutions |
-| **Enterprise (1000+ students)** | $1,000 | $12,000 | Large universities |
-| **Custom Corporate** | $1,500+ | $18,000+ | Corporate clients |
-
-### ROI Analysis
-
-#### Break-even Analysis
-```mermaid
-graph LR
-    A[Initial Investment: $10k] --> B{Month 1-6: Entry}
-    B --> C[Revenue: $36k]
-    C --> D{Month 9: Break-even}
-    D --> E[Profitability]
-    E --> F[Year 1 Profit: $102k+]
-    style D fill:#f96,stroke:#333,stroke-width:4px
-```
-
-![Financial ROI Chart](https://images.unsplash.com/photo-1543286386-713bdd548da4?auto=format&fit=crop&q=80&w=1000)
-*Figure 2: Financial Growth & ROI Projections (3-Year Forecast)*
-
-
-#### 3-Year Financial Projection
-| Year | Clients | Annual Revenue | Annual Costs | Net Profit | ROI % |
-|------|---------|----------------|--------------|------------|--------|
-| **Year 1** | 25 Basic, 10 Pro | $120,000 | $17,200 | $102,800 | 1,028% |
-| **Year 2** | 50 Basic, 25 Pro, 5 Enterprise | $270,000 | $25,000 | $245,000 | 2,450% |
-| **Year 3** | 100 Basic, 50 Pro, 15 Enterprise | $570,000 | $45,000 | $525,000 | 5,250% |
-
-#### Cost Savings vs Traditional Systems
-| Traditional System Costs | Annual Cost | FBA System | Annual Savings |
-|-------------------------|-------------|------------|----------------|
-| **Manual Attendance** (Salary) | $25,000 | Automated | **$25,000** |
-| **Paper & Printing** | $3,000 | Digital | **$3,000** |
-| **Hardware Maintenance** | $5,000 | Cloud-based | **$5,000** |
-| **Software Licenses** | $8,000 | Open-source | **$8,000** |
-| **IT Support** | $12,000 | Self-maintaining | **$12,000** |
-| **🎯 Total Annual Savings** | **$53,000** | **$7,200** | **$45,800** |
-
-### Market Penetration Strategy
-
-```mermaid
-timeline
-    title Growth & Expansion Roadmap
-    Phase 1 : Market Entry (Months 1-6) : 10 Basic Clients : 2 Pro Clients : Free Trials & Competitive Pricing
-    Phase 2 : Growth (Months 7-12) : 25 Basic Clients : 8 Pro Clients : Referral Programs & Partnerships
-    Phase 3 : Expansion (Year 2+) : 50+ Multi-tier Clients : Enterprise Sales : International Expansion
-```
-
-#### Detailed Phase Breakdown
-| Phase | Focus | Revenue Target | Key Strategy |
-|-------|-------|----------------|--------------|
-| **Phase 1** | Market Entry | $36,000 | Competitive pricing, free trials, local school pilots |
-| **Phase 2** | Growth | $108,000 | Referral programs, education board partnerships |
-| **Phase 3** | Expansion | $270,000+ | Enterprise sales, international expansion, API licensing |
-
-### Risk Analysis & Mitigation
-
-#### Risk Matrix
-```mermaid
-quadrantChart
-    title Risk Probability vs Impact
-    x-axis Low Probability --> High Probability
-    y-axis Low Impact --> High Impact
-    quadrant-1 Monitor
-    quadrant-2 Mitigation Priority
-    quadrant-3 Low Priority
-    quadrant-4 Contingency Planning
-    "Market Competition": [0.6, 0.8]
-    "Technology Changes": [0.3, 0.5]
-    "Regulatory Changes": [0.2, 0.9]
-    "Economic Downturn": [0.5, 0.6]
-    "Client Churn": [0.3, 0.4]
-```
-
-#### Financial Risks
-| Risk Factor | Probability | Impact | Mitigation Strategy |
-|-------------|-------------|---------|-------------------|
-| **Market Competition** | Medium | High | Continuous innovation, superior performance |
-| **Technology Changes** | Low | Medium | Modular architecture, easy updates |
-| **Regulatory Changes** | Low | High | Proactive compliance monitoring |
-| **Economic Downturn** | Medium | Medium | Flexible pricing, cost optimization |
-| **Client Churn** | Low | Medium | Superior service, long-term contracts |
-
-#### Success Metrics
-- **Customer Acquisition Cost (CAC)**: $500 per client
-- **Customer Lifetime Value (CLV)**: $24,000 average
-- **CLV:CAC Ratio**: 48:1 (excellent)
-- **Monthly Recurring Revenue (MRR) Growth**: 15% month-over-month
-- **Net Revenue Retention**: 110% (upsells exceed churn)
+1. [Executive Summary](#1-executive-summary)
+2. [System Architecture & Deployment Topology](#2-system-architecture--deployment-topology)
+3. [Computer Vision & Real-Time Streaming Pipeline](#3-computer-vision--real-time-streaming-pipeline)
+4. [AI Pan-Sweep Blind-Spot Coach](#4-ai-pan-sweep-blind-spot-coach)
+5. [Liveness, Anti-Proxy & Geospatial Verification](#5-liveness-anti-proxy--geospatial-verification)
+6. [Security, Privacy & RBAC Architecture](#6-security-privacy--rbac-architecture)
+7. [API Specification (REST & WebSockets)](#7-api-specification-rest--websockets)
+8. [Database Schema & Indexing Strategy](#8-database-schema--indexing-strategy)
+9. [Testing, Verification & CI/CD](#9-testing-verification--cicd)
+10. [Known Engineering Constraints & Future Scope](#10-known-engineering-constraints--future-scope)
 
 ---
 
-## 🔧 Enhanced Technology Stack with Visual Icons
+## 1. Executive Summary
 
-### Frontend Technology Stack
-| Technology | Role | Icon |
-|:---:|:---|:---:|
-| **React 18** | Core UI Framework | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/react/react-original.svg" width="30"> |
-| **TypeScript** | Type-Safe Development | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/typescript/typescript-original.svg" width="30"> |
-| **Tailwind CSS** | Utility-First Styling | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/tailwindcss/tailwindcss-original-wordmark.svg" width="30"> |
-| **Vite** | Build Tool & Bundler | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/vite/vite-original.svg" width="30"> |
-| **Neon Postgres** | Serverless PostgreSQL | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/postgresql/postgresql-original.svg" width="30"> |
-| **Radix / shadcn/ui** | Accessible Primitives | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/react/react-original.svg" width="30"> |
-| **Lucide Icons** | Visual Indicators | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/react/react-original.svg" width="30"> |
+**FBA (Face-Based Attendance)** is a full-stack web application that automates classroom attendance using real-time multi-face biometric recognition, passive anti-spoofing, tri-layer anti-proxy controls, and optional GPS geofencing—running entirely on commodity smartphones and laptops via standard web browsers.
 
-### Backend Technology Stack
-| Technology | Role | Icon |
-|:---:|:---|:---:|
-| **FastAPI + WebSockets** | High-Performance REST & Binary Stream API | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/fastapi/fastapi-original.svg" width="30"> |
-| **Python 3.10+** | Async Logic & Inference Orchestration | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/python/python-original.svg" width="30"> |
-| **ONNX Runtime** | SCRFD, ArcFace & MiniFASNet-V2 Inference | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/wasm/wasm-original.svg" width="30"> |
-| **NumPy** | Vectorized Cosine Matrix & Anchors | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/numpy/numpy-original.svg" width="30"> |
-| **OpenCV** | Image Decoding & 12×12 Patch Extraction | <img src="https://raw.githubusercontent.com/devicons/devicon/master/icons/opencv/opencv-original.svg" width="30"> |
+### Core Engineering Goals
+- **Classroom-Scale Speed**: Mark an entire lecture hall in a single camera sweep using WebSocket binary frame streaming, client-side quality gating, and `StreamFaceTracker` skip caching.
+- **Actionable Teacher Feedback**: Eliminate missed back-row or motion-blurred students via the **AI Pan-Sweep Blind-Spot Coach**, which maps classroom coverage across a 3×2 spatial grid and recommends real-time corrective actions.
+- **Anti-Proxy & Anti-Spoof Integrity**: Prevent photo/video replay attacks and friend-submitted proxy check-ins using fail-closed **MiniFASNet-v2** liveness, IP uniqueness, HMAC-signed `HttpOnly` cookies, and browser hardware fingerprinting.
+- **Privacy by Design**: Store only `512-d` mathematical face embeddings (`float32` L2-normalized vectors) in PostgreSQL; raw student photographs are never persisted to disk or database storage.
+- **Zero-Cost / Low-Footprint Cloud Operation**: Run the complete ONNX inference pipeline on CPU inside a rootless Hugging Face Spaces Docker container (`PORT=7860`), paired with Vercel for the React SPA and Neon Serverless PostgreSQL.
 
-### AI/ML Pipeline Architecture (120–200ms Pan Loop)
+---
+
+## 2. System Architecture & Deployment Topology
+
+### 2.1 High-Level Component Diagram
+
 ```mermaid
-flowchart TD
-    A[📷 Rear Camera Stream] --> B[⚡ Pre-Encode Gate: Luma / Laplacian / Motion]
-    B -->|Motion Blurry / Static| X[⏭️ Skip in <0.5ms]
-    B -->|Sharp Frame| C[🔌 Binary WebSocket /ws/recognize]
-    C --> D[👁️ SCRFD det_10g Vectorized Decode + NMS]
-    D --> E[🔁 StreamFaceTracker: 12x12 Patch + IoU]
-    E -->|Already Marked| F[✅ Instant Reuse Track]
-    E -->|New Face| G[🎯 ArcFace w600k_r50 512-d Matrix Multiply]
-    G --> H[📝 Async Background DB Persist]
+flowchart LR
+    subgraph Browser["Client Browser (Vercel · React 18 · Vite 8 · TS)"]
+        TeacherUI["Teacher Scanner<br/>(CameraRecognition.tsx)"]
+        CoachEngine["Pan-Sweep Coach<br/>(panCoach.ts)"]
+        StudentUI["Student Self-Capture<br/>(StudentCapture.tsx)"]
+        AdminUI["Management Hub<br/>(ManageStudents.tsx)"]
+        StreamLib["Frame Gate & Encoder<br/>(faceStream.ts)"]
+        FP["Device Fingerprint<br/>(deviceFingerprint.ts)"]
+        ApiClient["REST Client<br/>(api.ts · In-Memory JWT)"]
+    end
+
+    subgraph Server["FastAPI Backend (HF Spaces Docker · Gunicorn/Uvicorn · Python 3.11)"]
+        GW["HTTP/WS Gateway (main.py)<br/>CORS · Security Headers · Rate Limiter"]
+        AuthMod["Auth Module (auth.py)<br/>PBKDF2-600k · PyJWT · HMAC"]
+        Det["SCRFD det_10g (ONNX)"]
+        Rec["ArcFace w600k_r50 (ONNX)"]
+        Anti["MiniFASNet-v2 (ONNX)"]
+        Track["StreamFaceTracker +<br/>Crop Quality Diagnostics"]
+        Geo["Geofencing (Haversine)"]
+        RAM["In-Memory Session Cache"]
+    end
+
+    subgraph Cloud["Managed Data & Artifacts"]
+        Neon[("Neon PostgreSQL<br/>(psycopg3 Pool)")]
+        HFHub["Hugging Face Hub<br/>(ONNX Weights)"]
+    end
+
+    TeacherUI --> StreamLib
+    TeacherUI <--> CoachEngine
+    StudentUI --> StreamLib
+    StudentUI --> FP
+    AdminUI --> ApiClient
+
+    StreamLib <-->|"WSS Binary Frames / REST"| GW
+    ApiClient <-->|"HTTPS JSON + Bearer JWT"| GW
+    GW --> AuthMod
+    GW --> Det --> Track --> Rec
+    GW --> Anti
+    GW --> Geo
+    Rec <--> RAM
+    GW <--> Neon
+    RAM <--> Neon
+    Det -.-> HFHub
+    Rec -.-> HFHub
+    Anti -.-> HFHub
 ```
 
-![AI Processing UI](https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=1000)
-*Figure 3: AI Core - Continuous Pan Multi-Face Recognition & Feature Extraction*
+### 2.2 Runtime Stack
 
-### Data & Anti-Proxy Verification Flow
+| Subsystem | Technology & Configuration |
+|---|---|
+| **Frontend SPA** | React `18.3`, TypeScript `5.8`, Vite `8.4`, Tailwind CSS `3.4`, React Router `7.18`, TanStack Query `5.83`, Radix UI, Lucide, Recharts |
+| **Backend Server** | FastAPI + Gunicorn (`--workers 1 --worker-class uvicorn.workers.UvicornWorker --timeout 120`) on Python `3.11-slim` |
+| **Inference Runtime** | `onnxruntime` (CPUExecutionProvider by default, CUDA auto-selected if present; `enable_cpu_mem_arena=False`, `ORT_SEQUENTIAL`, `intra_op_num_threads=ONNX_THREADS`) |
+| **Database Driver** | `psycopg[binary,pool]` (`ConnectionPool` with `sslmode=require`, keepalives, and Google DoH DNS fallback in `backend/db.py`) |
+| **Production Hosting** | Frontend on Vercel (`fba-updates.vercel.app`), Backend on Hugging Face Spaces (`saahil007-fba-backend-updates.hf.space`), Database on Neon Postgres |
+
+---
+
+## 3. Computer Vision & Real-Time Streaming Pipeline
+
+### 3.1 Models & Inference Specifications
+
+| Stage | Model | Source Repo | Input Spec | Output & Threshold |
+|---|---|---|---|---|
+| **Face Detection** | SCRFD (`det_10g.onnx`) | `public-data/insightface` | Adaptive square input (`320×320`, `512×512`, or `640×640`), stride-32 aligned | Bounding boxes + 5 facial landmarks (eyes, nose, mouth corners) |
+| **Face Recognition** | ArcFace ResNet-50 (`w600k_r50.onnx`) | `public-data/insightface` | `112×112` similarity-aligned RGB face crop | `512-d` L2-normalized embedding; cosine match threshold `0.45` (`RECOGNITION_THRESHOLD`) |
+| **Passive Anti-Spoof** | MiniFASNet-v2 (`minifasnet_v2.onnx`) | `garciafido/minifasnet-v2-anti-spoofing-onnx` | `2.7×` context-scaled crop resized to `80×80` raw BGR float32 `[0, 255]` NCHW | 3-class softmax (`index 1` = live); live threshold `0.50` (`ANTISPOOF_THRESHOLD`) |
+
+All models are downloaded asynchronously in a background task during server boot (`startup_event`), allowing `/health` to respond immediately without triggering container startup timeouts.
+
+### 3.2 Adaptive Scan Profiles & RAM-Aware Capping
+
+To support both close-up individual checks and deep 60-student lecture halls without overflowing container memory, FBA pairs three frontend capture presets (`frontend/src/lib/faceStream.ts`) with backend SCRFD profiles (`backend/services/stream_tracker.py`):
+
+| Preset | UI Label | Client `maxDim` | Min Interval / Heartbeat | Backend SCRFD Input | Max Faces / Frame | Best Use Case |
+|---|---|---|---|---|---|---|
+| `single` | Close-Up | `480 px` | `140 ms` / `850 ms` | `320×320` | `25` | 1–5 nearby students, fastest turnaround |
+| `sweep` *(default)* | Class Pan | `960 px` | `55 ms` / `420 ms` | `512×512` | `50` | Standard classroom left-to-right pan |
+| `deep` | Deep Room | `1152 px` | `80 ms` / `480 ms` | `640×640` | `65` | Distant rear benches (`face_px < 34`) |
+
+At startup, `_resolve_max_det_size()` reads container memory limits (cgroup v2 `/sys/fs/cgroup/memory.max` or `/proc/meminfo`) and optionally `MAX_DET_INPUT_SIZE` to cap SCRFD input size safely on constrained hosts.
+
+### 3.3 Client-Side Pre-Dispatch Frame Gate (`faceStream.ts`)
+
+Before encoding or uploading a video frame, the browser downscales the frame into a reusable `64×48` grayscale thumbnail canvas and runs three `<0.5 ms` checks:
+
+1. **Rate Limiter**: Enforces preset `minIntervalMs` (e.g., `55 ms` in `Class Pan`).
+2. **Luminance Check**: Rejects near-black frames (`meanLuma < 16`).
+3. **Laplacian Variance & Motion Diff**: Computes 4-neighbor discrete Laplacian variance and mean absolute pixel difference against the previous sent thumbnail. Blurry (`laplacianVar < minSharpness`) or static (`motionScore < minMotion`) frames are skipped unless `heartbeatIntervalMs` has elapsed.
+
+Passing frames are encoded preferentially as **WebP** (fallback **JPEG** at `quality=0.80–0.82`) and dispatched as raw binary frames over WebSocket with single-flight backpressure (only one frame in flight at a time to eliminate queue lag).
+
+### 3.4 Server-Side StreamFaceTracker & Vectorized Matching
+
 ```mermaid
 sequenceDiagram
-    participant S as 📱 Student Device
-    participant F as ⚛️ StudentCapture.tsx
-    participant B as ⚡ FastAPI + Services
-    participant D as 🗄️ Neon Postgres
+    participant Cam as Teacher Browser
+    participant WS as FastAPI WS (/ws/recognize/{id})
+    participant Det as SCRFD det_10g
+    participant Trk as StreamFaceTracker
+    participant Rec as ArcFace w600k_r50
+    participant DB as Neon PostgreSQL
 
-    F->>F: Compute SHA-256 Hardware Fingerprint (Canvas + WebGL + HW)
-    F->>B: GET /check-attendance-status/{id}?device_fp=... (credentials: include)
-    B->>D: Check ip_address OR device_fingerprint OR fba_dev cookie
-    D-->>B: Clear / Already Marked
-    F->>B: Binary WS /ws/student-recognize/{id}/{roll}?device_fp=...
-    B->>B: Optional Geofence + SCRFD + MiniFASNet-V2 Liveness + ArcFace Match
-    B->>D: Persist attendance + ip_address + device_fingerprint
-    B-->>F: Set HttpOnly Cookie + Return Verified Status
-```
-
-### Security & Anti-Proxy Architecture
-```mermaid
-graph TD
-    A[🔒 Defense-in-Depth Security] --> B[Transport: HTTPS/TLS + JWT Bearer]
-    A --> C[Anti-Proxy: IP + HttpOnly Cookie + Hardware SHA-256]
-    A --> D[Anti-Spoof: MiniFASNet-V2 ONNX Passive Liveness]
-    A --> E[Data: 512-d Embeddings Only - No Raw Photos Stored]
-```
-
-### Infrastructure & DevOps Stack
-```mermaid
-graph LR
-    subgraph Frontend
-    A[⚛️ React/Vite SPA] --> B[🚀 Vercel CDN]
+    Cam->>WS: Binary WebP/JPEG Frame + mode header
+    WS->>Det: Detect faces & 5-pt landmarks (320/512/640)
+    Det-->>WS: bboxes[], kpss[]
+    WS->>Trk: match_tracked(norm_bboxes, 12x12 patches)
+    Trk-->>WS: Instant hits for already-marked faces (skip ArcFace)
+    loop Only Unmatched / Unmarked Faces
+        WS->>Rec: Align 112x112 & extract 512-d vector
+        Rec-->>WS: Normalized embedding e
+        WS->>WS: Cosine matrix dot product (E @ e) >= 0.45
     end
-    
-    subgraph Backend
-    C[⚡ FastAPI + WebSockets] --> D[⚙️ Railway]
-    end
-    
-    subgraph Storage
-    E[(🗄️ Neon Serverless Postgres)]
-    F[🔗 HuggingFace ONNX Hub]
-    end
-    
-    B <--> C
-    C <--> E
-    C <--> F
+    WS->>DB: INSERT attendance_records ON CONFLICT DO NOTHING
+    WS->>Trk: update_tracks(newly & already matched)
+    WS->>WS: analyze_face_crop_quality + build_pan_coach_summary
+    WS-->>Cam: JSON {detections[], quality, pan_coach, newly_marked}
 ```
+
+- **StreamFaceTracker** (`backend/services/stream_tracker.py`):
+  - Extracts a `12×12` mean-centered, L2-normalized grayscale patch per detected face.
+  - Matches against tracks of **already-marked** students using spatial gating (`|Δcy| <= 0.14`, `|Δcx| <= 0.35`, width ratio `0.65–1.55`) and patch cosine similarity `>= 0.91`.
+  - Enforces strict short lifetimes (`idle_ttl_sec = 1.2s`, `max_carry_sec = 2.2s`, `max_tracks_per_session = 80`) so stale tracks expire rapidly during room movement.
+  - **Safety Guarantee**: Unmarked or previously unmatched faces are never cached as misses—they always execute full ArcFace ResNet-50 verification.
+- **Instant Photo Enrollment with TTA** (`POST /students/{student_id}/photo`):
+  - Decodes uploaded image in memory (capped at `10 MB`), detects primary face with SCRFD, extracts embeddings from both the aligned face and its horizontal mirror (`cv2.flip`), averages and L2-normalizes the resulting `512-d` vector, saves it to `students.face_descriptor`, and immediately clears active session RAM caches (`session_cache`).
 
 ---
 
-## 🚀 Unique Selling Propositions (USP) & Competitive Advantages
+## 4. AI Pan-Sweep Blind-Spot Coach
 
-### Core USPs
+A common real-world failure in classroom camera attendance is silent misses: the teacher finishes panning and assumes everyone was scanned, while back-row students or motion-blurred faces never locked in. The **AI Pan-Sweep Blind-Spot Coach** closes this feedback loop in real time.
 
-#### 1. 🏆 **Industry-Leading Accuracy (99.2%)**
-- **Superior Performance**: 2.2-4.2% higher accuracy than competitors
-- **Advanced AI Models**: InsightFace SCRFD (`det_10g`) + ArcFace (`w600k_r50`) + MiniFASNet-V2 anti-spoofing
-- **Continuous Learning**: Model improves with each recognition
-- **Multi-angle Recognition**: Handles profile, tilted, and partial faces
+### 4.1 Backend Per-Face Diagnostics (`stream_tracker.py`)
+For every detected face, `analyze_face_crop_quality()` runs in `<0.3 ms/face`:
+1. **3×2 Spatial Sector Classification (`classify_classroom_sector`)**:
+   - Horizontal column from normalized center `cx`: `left` (`< 0.35`), `center` (`0.35–0.65`), `right` (`> 0.65`).
+   - Depth row from normalized `cy` and box height `h`: `back` (`cy < 0.48` or `h < 0.105`), else `front`.
+2. **Failure Root-Cause Classification**:
+   - `matched`: Face matched a student in the session roster.
+   - `too_small`: `min(face_w, face_h) < 34 px` (student is too far for current SCRFD resolution).
+   - `blurry`: Laplacian variance on `48×48` normalized grayscale crop `< 42.0` (panning too fast or out of focus).
+   - `low_light`: Mean grayscale crop brightness `< 45.0` (heavy shadow or backlight glare).
+   - `near_match`: Cosine similarity within `[threshold - 0.12, threshold)` (slight pose angle; holding steady for 1 second usually locks in).
+   - `unmatched`: Clear face not matching the loaded class roster.
 
-#### 2. ⚡ **Lightning-Fast Performance (<400ms)**
-- **Zero-Lag Technology**: Browser-side caching eliminates initialization delay
-- **Vectorized Operations**: NumPy SIMD optimizations for batch processing
-- **Mobile-Optimized**: 320x320 resolution for instant detection
-- **Real-time Processing**: 25+ faces simultaneously without performance drop
+`build_pan_coach_summary()` aggregates all detections per frame into a structured `pan_coach` payload containing the 6 sector counters, the active `hotspot_sector`, `primary_issue`, `recommended_action`, and `suggest_deep_mode` boolean.
 
-#### 3. 💰 **Cost-Effective Solution (60% Lower TCO)**
-- **Open Source Foundation**: Built on proven, free technologies
-- **Cloud-Native Architecture**: Pay-as-you-go scaling reduces infrastructure costs
-- **Automated Maintenance**: Self-updating models and automated deployments
-- **No Hardware Lock-in**: Works with existing cameras and devices
+### 4.2 Frontend Stateful Coaching HUD (`panCoach.ts` & `CameraRecognition.tsx`)
+- Maintains rolling sector coverage state (`PanCoachState`) across the entire pan session, tracking unique locked student IDs per sector (`lockedCount`) and decaying transient unmatched issues (`ISSUE_TTL_MS = 6500 ms`) once resolved.
+- Handles **front-camera mirroring** cleanly: left/right sector hints flip automatically when `mirrorX` is active so directional cues always match the teacher's perspective.
+- Includes a **client-side fallback synthesizer** if connected to an older backend response without `pan_coach`.
+- Renders three synchronized UI surfaces in `CameraRecognition.tsx`:
+  1. **Live Coaching Banner**: Directional icon (`left`, `right`, `hold`, `deep_mode`, `sweep`, `done`) + concise instruction + one-tap **Switch to Deep Room** button when distant back-row faces are detected.
+  2. **Per-Face Canvas Callouts**: Dashed amber/rose bounding boxes with concise labels (`Blurry · hold 1s`, `Too far`, `Low light`, `Hold 1s`, `Unmatched`).
+  3. **Collapsible 3×2 Coverage Heatmap**: Visual grid of `Back-Left` through `Front-Right` showing locked counts, hotspot pulsing, and a **Reset** action.
 
-#### 4. 🔒 **Enterprise-Grade Security**
-- **Military-Grade Encryption**: AES-256 for biometric data protection
-- **Privacy-First Design**: GDPR, SOC 2, and HIPAA compliant
-- **Zero-Trust Architecture**: Multi-factor authentication and encrypted templates
-- **Audit Trail**: 100% transaction logging for compliance
+---
 
-#### 5. 📱 **Universal Accessibility**
-- **Cross-Platform Compatibility**: Works on any device with a camera
-- **Progressive Web App**: No installation required, works offline
-- **Multi-Language Support**: 15+ languages for global deployment
-- **Accessibility Features**: Screen reader compatible, keyboard navigation
+## 5. Liveness, Anti-Proxy & Geospatial Verification
 
-### Technical Differentiators
+### 5.1 Fail-Closed Passive Liveness (`liveness_detector.py`)
+In Student Self-Capture (`v2`), every verification must pass liveness before attendance is committed:
+- **Primary Engine**: `AntiSpoofDetector` runs `minifasnet_v2.onnx` on a `2.7×` expanded bounding box resized to `80×80` BGR float32. The softmax probability at index `1` must meet `ANTISPOOF_THRESHOLD` (`0.50`).
+- **Fail-Closed Policy**: If MiniFASNet-v2 is unavailable, `quick_liveness_check` evaluates ROI Laplacian sharpness (`> 40.0`) and HSV saturation variance (`> 8.0`). Any exception or failed check returns `is_live=False` and blocks attendance rather than failing open.
 
-| Feature | Technology | Benefit |
-|:---:|:---|:---|
-| **Face Detection** | InsightFace SCRFD (`det_10g`) | 99.7% multi-scale detection rate with high speed |
-| **Recognition** | InsightFace buffalo_l | 512-d embeddings for superior accuracy |
-| **Similarity** | Vectorized NumPy | 10x faster comparison vs standard loops |
-| **Initialization** | Smart Browser Caching | 0-lag session startup |
-| **Inference** | ONNX Runtime | CPU/GPU acceleration for real-time perf |
+### 5.2 Tri-Layer Anti-Proxy Defense
+Student Self-Capture (`v2`) enforces three independent anti-proxy barriers per session:
 
-#### 🧠 **Advanced AI/ML Pipeline**
-The system utilizes a multi-stage pipeline optimized for both accuracy and speed, ensuring reliable performance even in challenging lighting conditions or with multiple subjects.
+1. **Layer 1 — Proxy-Aware IP Lock (Database Enforced)**:
+   - `attendance_records` enforces `CONSTRAINT unique_session_ip UNIQUE(session_id, ip_address)`.
+   - Client IP extraction respects `X-Forwarded-For` only when `TRUST_PROXY_HEADERS=true` (preventing client-side IP header spoofing on untrusted networks).
+2. **Layer 2 — Cryptographically Signed Device Cookie**:
+   - Upon marking attendance, the backend issues an `HttpOnly; Secure; SameSite=None` cookie signed via HMAC-SHA256 (`sign_cookie_value` / `verify_cookie_value` in `auth.py`) binding the device to `{session_id}:{roll_no}`.
+   - Tampered cookies are rejected and treated as invalid.
+3. **Layer 3 — Browser Hardware Fingerprint (`deviceFingerprint.ts`)**:
+   - Generates a deterministic SHA-256 hash combining Canvas 2D rendering signatures, WebGL renderer/vendor strings, audio context signals, screen metrics, and timezone/hardware concurrency.
+   - Tracked per session on the backend alongside IP and cookie checks; violations redirect to `NiceTry.tsx`.
 
-#### 🔄 **Intelligent Caching Architecture**
-- **Predictive Loading**: Pre-loads likely student profiles based on schedule
-- **Smart Sync**: Delta-updates only changed data to minimize bandwidth
-- **Offline Capability**: Local caching allows attendance marking without internet
-- **Progressive Enhancement**: Seamless transition between cloud and local modes
+### 5.3 Optional Dynamic GPS Geofencing (`geofencing.py`)
+- Uses the **Haversine formula** (`R = 6,371,000 m`) to compute surface distance between the student's browser coordinates and either:
+  - **Teacher's Live Location** (default when `use_teacher_location = true`, refreshed periodically via `useTeacherLocation.ts` -> `POST /sessions/{id}/update-teacher-location`), or
+  - **Fixed Classroom Coordinates** (`classrooms.latitude`, `classrooms.longitude`).
+- Configurable radius per session (`geofence_radius`, default `10 m` in schema / customizable per session), with distance and `location_verified` recorded on `attendance_records`.
 
-#### 📊 **Advanced Analytics Dashboard**
-- **Real-time Insights**: Live attendance tracking and reporting
-- **Predictive Analytics**: Identifies attendance patterns and trends
-- **Custom Reports**: Automated PDF generation with detailed metrics
-- **Export Capabilities**: CSV, Excel, PDF, and API integrations
+---
 
-### Business Value Propositions
+## 6. Security, Privacy & RBAC Architecture
 
-#### 🎯 **For Educational Institutions**
-- **85% Time Reduction**: From 20 minutes to 3 minutes per session
-- **100% Paperless**: Eliminates attendance sheets and manual records
-- **94% Admin Reduction**: From 8 hours to 30 minutes weekly workload
-- **99.2% Accuracy**: Eliminates human error in attendance tracking
+All security controls below are actively implemented in the current codebase:
 
-#### 🏢 **For Corporate Organizations**
-- **Contactless Entry**: Post-pandemic safety compliance
-- **Shift Management**: Automated workforce scheduling
-- **Security Integration**: Access control and visitor management
-- **Compliance Reporting**: Automated audit trails and documentation
+| Control Area | Implementation |
+|---|---|
+| **Password Storage** | **PBKDF2-HMAC-SHA256** with `600,000` iterations and per-user random salt (`backend/auth.py`), with backward-compatible verification for legacy `100,000`-iteration hashes. Enforces password policy (`>= 8` chars, uppercase letter, digit) and email format validation on signup and reset. |
+| **JWT & Secret Management** | PyJWT (`HS256`), default `JWT_EXPIRY_HOURS = 24`. No hardcoded fallback secret: if `JWT_SECRET` is missing, an ephemeral `secrets.token_hex(32)` key is generated at runtime with a startup warning. |
+| **Client Token Storage** | JWTs and user objects are kept exclusively in **JavaScript module memory** (`frontend/src/lib/api.ts`), and legacy `localStorage` keys are actively purged on initialization—mitigating XSS token theft. |
+| **RBAC & Session Ownership** | All teacher endpoints require `Depends(get_current_user)`. Session mutations, exports, cache controls, manual attendance edits, and location updates verify `_verify_session_owner` (session creator or `role == "admin"`). Administrative maintenance routes (`/admin/db-cleanup`, `/retry-init`) enforce `require_admin`. |
+| **Locked-Down Password Reset** | `POST /auth/reset-password` requires either (a) authenticated owner supplying valid `current_password`, or (b) valid `ADMIN_RESET_SECRET` verified with constant-time `hmac.compare_digest`. |
+| **Rate Limiting & Payload Caps** | In-memory sliding-window rate limiter on `/auth/*` endpoints; `MAX_UPLOAD_BYTES` (`10 MB`) enforced across both multipart uploads and WebSocket binary/base64 payloads. |
+| **CORS & Security Headers** | Explicit `ALLOWED_ORIGINS` list—never pairs wildcard `*` with `allow_credentials=True`. Middleware appends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`. |
+| **Data Minimization** | Raw `face_descriptor` vectors are stripped from `/sessions/{session_id}/students` responses; raw student photos are never persisted. |
+| **SQL & Export Injection Defense** | Parameterized queries throughout `psycopg`, `psycopg.sql.SQL` + `psycopg.sql.Identifier` for admin DDL, and `_sanitize_csv_cell()` neutralizing spreadsheet formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) + safe export filenames. |
+| **Network & DNS Hardening** | `backend/db.py` validates hostnames via strict regex before Google DoH resolution, passes `params=` safely, and validates `ipaddress.IPv4Address`. |
+| **CI/CD & Dependency Hygiene** | `.github/workflows/sync_to_hf.yml` runs with `permissions: contents: read` and passes `HF_TOKEN` via HTTP `extraheader` (never embedded in git remote URLs). Frontend passes `npm audit` with **0 vulnerabilities**. |
 
-#### 💼 **For Small & Medium Enterprises**
-- **Affordable Pricing**: 60% lower cost than enterprise solutions
-- **Quick Deployment**: Setup in under 2 hours
-- **No IT Required**: Cloud-based with automatic updates
-- **Scalable Growth**: Pay-as-you-expand pricing model
+---
 
-### Innovation Timeline
+## 7. API Specification (REST & WebSockets)
+
+### 7.1 Authentication & System Health
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/` | Public | Service info banner |
+| `GET` | `/health` | Public | Live server status, DB readiness, and ONNX model load state |
+| `GET` | `/config` | Public | Non-sensitive runtime configuration (thresholds, limits) |
+| `POST` | `/auth/signup` | Public (Rate-limited) | Register teacher account with strong-password validation |
+| `POST` | `/auth/login` | Public (Rate-limited) | Authenticate and receive 24h JWT + user profile |
+| `POST` | `/auth/reset-password` | Owner or Admin Secret | Reset password using `current_password` or `ADMIN_RESET_SECRET` |
+| `GET` | `/auth/me` | Bearer JWT | Return authenticated user profile |
+| `POST` | `/admin/db-cleanup` | Admin JWT | Administrative database maintenance |
+| `POST` | `/retry-init` | Admin JWT | Retry background ONNX model initialization |
+
+### 7.2 Sessions, Teacher Scanning & Exports
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/metadata` | Public | Branches, academic years, divisions, classrooms, subjects |
+| `GET` | `/dashboard/stats` | Bearer JWT | Teacher dashboard KPI metrics |
+| `POST` | `/create-session` / `POST /sessions` | Bearer JWT | Create an attendance session (`teacher` or `student` mode) |
+| `GET` | `/sessions` | Bearer JWT | List teacher's sessions (admins see all) |
+| `GET` | `/sessions/{session_id}` | Public/Session | Fetch session details |
+| `PATCH` | `/sessions/{session_id}` | Owner/Admin JWT | Update session status/signature/metadata |
+| `DELETE` | `/sessions/{session_id}` | Owner/Admin JWT | Delete session and cascade attendance records |
+| `POST` | `/load-session-embeddings/{session_id}` | Owner/Admin JWT | Preload class `512-d` embeddings into RAM cache |
+| `POST` | `/clear-session-cache/{session_id}` | Owner/Admin JWT | Flush session RAM cache & `StreamFaceTracker` state |
+| `POST` | `/recognize/{session_id}` | Owner/Admin JWT | Single-frame teacher multi-face recognition + `pan_coach` |
+| `WS` | `/ws/recognize/{session_id}` | Token Query/Header | Real-time binary WebSocket teacher pan-sweep stream |
+| `GET` | `/sessions/{session_id}/students` | Owner/Admin JWT | Class roster for session (without raw `face_descriptor`) |
+| `GET` | `/sessions/{session_id}/attendance` | Owner/Admin JWT | Attendance records for session |
+| `POST` | `/sessions/{session_id}/attendance/manual` | Owner/Admin JWT | Manual teacher override (mark/unmark student) |
+| `GET` | `/sessions/{session_id}/export/{format}` | Owner/Admin JWT | Export sanitized `csv`, `xlsx`, or `pdf` attendance report |
+
+### 7.3 Student Self-Capture, Anti-Proxy & Geofencing
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/sessions/{session_id}/student-link` | Owner/Admin JWT | Generate shareable student self-capture link |
+| `GET` | `/sessions/{session_id}/check-access` | Public + Cookie/IP | Pre-flight check for session status and anti-proxy locks |
+| `GET` | `/sessions/{session_id}/geofence-info` | Public | Active geofence radius and target coordinates |
+| `POST` | `/validate-location` | Public | Haversine geofence check for student GPS coordinates |
+| `POST` | `/sessions/{session_id}/update-teacher-location` | Owner/Admin JWT | Update teacher's live GPS anchor for session |
+| `POST` | `/update-teacher-location` | Owner/Admin JWT | Legacy alias for teacher live GPS sync |
+| `GET` | `/classrooms/{room_no}/location` | Public | Fixed GPS coordinates for a classroom |
+| `POST` | `/student-self-capture/{session_id}` | Public (Capture Mode=`student`) | Complete REST student self-capture (ArcFace + MiniFASNet + Anti-Proxy + GPS) |
+| `POST` | `/student-recognize/{session_id}/{roll_number}` | Public (Capture Mode=`student`) | Single-frame REST verification for student roll number |
+| `WS` | `/ws/student-recognize/{session_id}/{roll_number}` | Public (Capture Mode=`student`) | Real-time WebSocket verification stream for student self-capture |
+| `GET` | `/check-attendance-status/{session_id}` | Public | Check attendance status by IP/cookie/device |
+| `GET` | `/check-roll-attendance/{session_id}/{roll_number}` | Public | Check if specific roll number is already marked |
+
+### 7.4 Student & Subject Management
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `GET` | `/students/lookup` | Public | Roll-number lookup for Student Self-Capture UI |
+| `GET` | `/students` | Bearer JWT | List/filter students |
+| `POST` | `/students` | Bearer JWT | Create student record |
+| `PUT` | `/students/{student_id}` | Bearer JWT | Update student profile |
+| `DELETE` | `/students/{student_id}` | Bearer JWT | Delete student record |
+| `POST` | `/students/{student_id}/photo` | Bearer JWT | Upload photo -> instant SCRFD + ArcFace TTA `512-d` embedding -> cache flush |
+| `POST` | `/students/promote` | Bearer JWT | Bulk academic year promotion |
+| `POST` | `/students/bulk-roll-update` | Bearer JWT | Bulk roll number reassignment |
+| `GET` / `POST` / `DELETE` | `/subjects` (`/subjects/{code}`) | Bearer JWT (Write) | Manage curriculum subjects |
+
+---
+
+## 8. Database Schema & Indexing Strategy
+
+The PostgreSQL schema is defined in [`neon_schema.sql`](./neon_schema.sql) and uses `pgcrypto` UUID primary keys (`gen_random_uuid()`).
+
+### 8.1 Entity-Relationship Diagram
 
 ```mermaid
-timeline
-    title Technology Evolution Roadmap
-    2025 : Current Innovations : Zero-lag browser caching : 320x320 mobile optimization : Vectorized similarity : Real-time multi-face tracking
-    2026 : Next-Gen Features : Emotion Recognition (Engagement) : Voice Integration (Audio Attendance) : IoT Integration (Smart Classrooms) : Blockchain-secured records
-    2027+ : Future Roadmap : Predictive Attendance (ML-based) : AR/VR Virtual Classrooms : Biometric Fusion (Iris/Face) : AI Teaching Assistant
-```
-
----
-
-## �� Market Research & Competitive Analysis
-
-### Global Facial Recognition Market Overview
-
-**Market Size & Growth Trajectory:**
-- 🌍 **Global Market**: $8.83B (2025) → $30.52B (2034) at 14.8% CAGR
-- 📊 **Education Sector**: 18.6% YoY growth in biometric adoption
-- 🏫 **Attendance Systems**: $2.1B sub-segment growing at 16.3% CAGR
-- 💰 **ROI Potential**: 340% return within first year of deployment
-
-**Regional Market Distribution (2025):**
-```mermaid
-pie title Market Share by Region (2025)
-    "North America" : 38.5
-    "Asia Pacific" : 31.2
-    "Europe" : 20.8
-    "Middle East" : 6.7
-    "Others" : 2.8
-```
-
-![Global Market Trends](https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=1000)
-*Figure 4: Global Biometric Market Adoption & Revenue Projections*
-
-### Competitive Landscape Analysis
-
-| Competitor | Accuracy | Latency | Simultaneous Faces | Price Point | Market Share |
-|------------|----------|---------|-------------------|-------------|--------------|
-| **FBA System** | **99.2%** | **<400ms** | **25+** | **$2,500/year** | **Emerging** |
-| Luxand.cloud | 97.1% | 800ms | 15 | $4,800/year | 12% |
-| FaceFirst | 96.8% | 650ms | 20 | $6,200/year | 8% |
-| NEC Corporation | 98.5% | 550ms | 30 | $12,000/year | 18% |
-| Cognitec | 95.2% | 900ms | 12 | $3,900/year | 15% |
-
-**Key Differentiators:**
-- 🏆 **Highest Accuracy**: 99.2% vs industry average 96.3%
-- ⚡ **Fastest Response**: 400ms vs competitor average 700ms
-- 💰 **Most Cost-Effective**: 60% lower TCO than enterprise solutions
-- 🚀 **Zero-Lag Initialization**: Unique browser caching technology
-- 📱 **Mobile-Optimized**: 320x320 resolution for instant detection
-
-### Target Market Segmentation
-
-**Primary Markets:**
-- 🏫 **Educational Institutions** (Universities, Schools, Training Centers)
-- 🏢 **Corporate Offices** (Employee attendance tracking)
-- 🏥 **Healthcare Facilities** (Staff scheduling and access control)
-- 🏭 **Manufacturing Plants** (Shift management and security)
-
-**Market Opportunity Size:**
-- 🎯 **Total Addressable Market (TAM)**: $2.1B globally
-- 📊 **Serviceable Available Market (SAM)**: $420M (education + SME)
-- 🎯 **Serviceable Obtainable Market (SOM)**: $21M (1% market penetration)
-
----
-
-## 🏗️ System Architecture
-
-### Full Repository Architecture Diagram
-
-[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/saahil-007/fba-updates-and-testing?utm_source=readme&utm_medium=badge)  
-> **Interactive Diagram**: [View live on GitDiagram — `saahil-007/FBA-updates-and-testing`](https://gitdiagram.com/saahil-007/fba-updates-and-testing) (every node links directly to its source file on GitHub).
-
-```mermaid
-flowchart TD
-
-subgraph group_teacher_frontend["Teacher Frontend"]
-  node_app_shell["App Routing<br/>[App.tsx]"]
-  node_auth_ui["Login Signup<br/>[Login.tsx]"]
-  node_teacher_dashboard["Teacher Dashboard"]
-  node_new_attendance["New Attendance<br/>[NewAttendance.tsx]"]
-  node_attendance_session["Attendance Session"]
-  node_manage_students["Manage Students<br/>[ManageStudents.tsx]"]
-  node_student_list_view["Student List View"]
-  node_session_details["Session Details Reports<br/>[SessionDetails.tsx]"]
-  node_past_sessions["Past Sessions"]
-end
-
-subgraph group_capture_frontend["Live Capture Frontend"]
-  node_camera_recognition["Camera Recognition"]
-  node_student_capture["Student Self Capture<br/>[StudentCapture.tsx]"]
-  node_face_stream["Face Stream Client<br/>[faceStream.ts]"]
-  node_teacher_location["Teacher Location Hook"]
-  node_api_client["API Client<br/>[api.ts]"]
-end
-
-subgraph group_backend_api["Backend API"]
-  node_backend_main["FastAPI Backend<br/>[main.py]"]
-  node_auth_service["JWT Authentication<br/>[auth.py]"]
-  node_geofencing_service["Backend Geofencing<br/>[geofencing.py]"]
-end
-
-subgraph group_recognition_pipeline["Recognition Pipeline"]
-  node_face_detector["Face Detector<br/>[face_detector.py]"]
-  node_face_recognizer["Face Recognizer<br/>[face_recognizer.py]"]
-  node_embeddings_manager["Embeddings Cache"]
-  node_liveness_detector["Liveness Detector"]
-  node_stream_tracker["Stream Tracker<br/>[stream_tracker.py]"]
-end
-
-subgraph group_data_layer["Data Layer"]
-  node_database[("Database Access<br/>[db.py]")]
-end
-
-node_teacher(("Teacher"))
-node_student(("Student"))
-node_neon_postgres[("Neon Postgres")]
-
-node_teacher -.->|"opens teacher app"| node_app_shell
-node_student -.->|"self captures face"| node_student_capture
-node_app_shell -->|"routes to"| node_auth_ui
-node_app_shell -->|"routes to"| node_teacher_dashboard
-node_app_shell -->|"routes to"| node_new_attendance
-node_app_shell -->|"routes to"| node_attendance_session
-node_app_shell -->|"routes to"| node_camera_recognition
-node_app_shell -->|"routes to"| node_student_capture
-node_app_shell -->|"routes to"| node_past_sessions
-node_app_shell -->|"routes to"| node_session_details
-node_app_shell -->|"routes to"| node_manage_students
-node_app_shell -->|"routes to"| node_student_list_view
-node_attendance_session -->|"calls via"| node_api_client
-node_session_details -->|"calls via"| node_api_client
-node_api_client -.->|"requests backend"| node_backend_main
-node_teacher_location -->|"posts location"| node_backend_main
-node_camera_recognition -.->|"streams frames via"| node_face_stream
-node_student_capture -.->|"streams frames via"| node_face_stream
-node_backend_main -->|"authenticates with"| node_auth_service
-node_backend_main -->|"accesses via"| node_database
-node_backend_main -->|"detects faces with"| node_face_detector
-node_backend_main -->|"recognizes faces with"| node_face_recognizer
-node_backend_main -->|"loads embeddings via"| node_embeddings_manager
-node_backend_main -->|"validates location with"| node_geofencing_service
-node_backend_main -->|"checks liveness with"| node_liveness_detector
-node_backend_main -->|"tracks faces with"| node_stream_tracker
-node_embeddings_manager -->|"reads descriptors from"| node_database
-node_database -->|"queries via pool"| node_neon_postgres
-
-click node_app_shell "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/App.tsx"
-click node_auth_ui "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/Login.tsx"
-click node_teacher_dashboard "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/TeacherDashboard.tsx"
-click node_new_attendance "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/NewAttendance.tsx"
-click node_attendance_session "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/AttendanceSession.tsx"
-click node_manage_students "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/ManageStudents.tsx"
-click node_student_list_view "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/StudentListView.tsx"
-click node_session_details "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/SessionDetails.tsx"
-click node_past_sessions "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/TeacherPastSessions.tsx"
-click node_camera_recognition "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/CameraRecognition.tsx"
-click node_student_capture "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/pages/StudentCapture.tsx"
-click node_face_stream "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/lib/faceStream.ts"
-click node_teacher_location "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/hooks/useTeacherLocation.ts"
-click node_api_client "https://github.com/saahil-007/fba-updates-and-testing/blob/main/frontend/src/lib/api.ts"
-click node_backend_main "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/main.py"
-click node_auth_service "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/auth.py"
-click node_geofencing_service "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/geofencing.py"
-click node_face_detector "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/face_detector.py"
-click node_face_recognizer "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/face_recognizer.py"
-click node_embeddings_manager "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/embeddings_updation.py"
-click node_liveness_detector "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/liveness_detector.py"
-click node_stream_tracker "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/services/stream_tracker.py"
-click node_database "https://github.com/saahil-007/fba-updates-and-testing/blob/main/backend/db.py"
-
-classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
-classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
-classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
-classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
-classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
-classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
-classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
-class node_app_shell,node_auth_ui,node_teacher_dashboard,node_new_attendance,node_attendance_session,node_manage_students,node_student_list_view,node_session_details,node_past_sessions toneBlue
-class node_camera_recognition,node_student_capture,node_face_stream,node_teacher_location,node_api_client,node_neon_postgres toneAmber
-class node_backend_main,node_auth_service,node_geofencing_service toneMint
-class node_face_detector,node_face_recognizer,node_embeddings_manager,node_liveness_detector,node_stream_tracker toneRose
-class node_database,node_teacher,node_student toneIndigo
-```
-
-### Component Breakdown
-
-#### Frontend Architecture (React TypeScript)
-- **⚛️ Framework**: React 18 with TypeScript & Vite (`SWC` fast build)
-- **🎨 Styling**: Solid high-contrast dark theme (`#0F0F10` / `#7C3AED`) with Tailwind CSS & Radix UI primitives
-- **📱 Navigation**: 5-slot responsive mobile bar (`Dashboard · Students · (+) New · Sessions · Subjects`)
-- **📷 Camera Streaming**: Rear-default continuous pan capture with client `<0.5ms` sharpness/luma/motion gating (`faceStream.ts`) and CSS `object-cover` bounding-box projection
-- **🔐 Anti-Proxy Client**: Deterministic Canvas + WebGL SHA-256 hardware fingerprinting (`deviceFingerprint.ts`)
-
-#### Backend Architecture (FastAPI Python)
-- **⚡ Framework**: FastAPI with REST endpoints and persistent binary WebSockets (`/ws/recognize`, `/ws/student-recognize`)
-- **🧠 AI/ML Stack**: ONNX Runtime with SCRFD `det_10g` (precomputed anchors + vectorized decode/NMS), ArcFace `w600k_r50` (512-d cosine similarity matrix), and `MiniFASNet-V2` passive anti-spoofing
-- **🔁 Stream Tracker**: `StreamFaceTracker` bypasses redundant ResNet50 passes for already-marked students during continuous panning (~120–200ms target per frame)
-
-#### Database Architecture (Neon Postgres)
-- **🗄️ Database**: Neon Serverless PostgreSQL (`neon_schema.sql`) with pooled + direct connections
-- **🔐 Session & Anti-Proxy Integrity**: Unique `(session_id, student_id)` and IP + `device_fingerprint` + `HttpOnly` cookie locks
-
----
-
-## 📊 Technical Specifications
-
-### Enhanced Performance Metrics & KPIs
-
-#### Core Performance Indicators
-
-| Metric | Industry Standard | FBA Achievement | Performance Gain |
-|--------|------------------|-----------------|------------------|
-| **🎯 Recognition Accuracy** | 95-97% | **99.2%** | **+2.2-4.2%** |
-| **⚡ Detection Latency** | 800-1200ms | **<400ms** | **50-67% faster** |
-| **👥 Simultaneous Faces** | 10-15 | **25+** | **67-150% more** |
-| **🚀 Session Initialization** | 3-8 seconds | **0-lag** | **100% instant** |
-| **💾 Memory Efficiency** | 2-4GB | **<1.5GB** | **25-63% less** |
-| **📊 Database Performance** | 100-300ms | **<50ms** | **50-83% faster** |
-
-#### Advanced KPIs with Visual Analytics
-
-**Accuracy Performance Comparison:**
-```mermaid
-gantt
-    title Recognition Accuracy (%)
-    dateFormat  X
-    axisFormat %s
-    section FBA System
-    99.2% : 0, 99
-    section NEC Corp
-    98.5% : 0, 98
-    section FaceFirst
-    96.8% : 0, 96
-    section Industry Avg
-    96.3% : 0, 96
-```
-
-**Latency Performance Comparison (ms):**
-```mermaid
-graph LR
-    A[FBA System: 400ms] --- B[NEC: 550ms]
-    B --- C[FaceFirst: 650ms]
-    C --- D[Luxand: 800ms]
-    D --- E[Industry Avg: 1000ms]
-    style A fill:#4CAF50,color:#fff
-```
-
-
-#### Business Impact KPIs
-
-![Business Impact Dashboard](https://images.unsplash.com/photo-1551288049-bbda38a5f452?auto=format&fit=crop&q=80&w=1200)
-*Figure 5: Operational Efficiency & Time Savings Visualization*
-
-| Business Metric | Traditional Systems | FBA System | Improvement |
-|----------------|-------------------|------------|-------------|
-| **⏱️ Attendance Time** | 15-20 minutes | **2-3 minutes** | **85% faster** |
-| **📄 Paper Savings** | 2,000 sheets/year | **Zero** | **100% digital** |
-| **👨‍💼 Admin Workload** | 8 hours/week | **30 minutes** | **94% reduction** |
-| **💰 Operational Cost** | $15,000/year | **$2,500/year** | **83% savings** |
-| **📈 Data Accuracy** | 92-95% | **99.2%** | **4-7% improvement** |
-| **😊 User Satisfaction** | 65-70% | **94%** | **24-29% higher** |
-
-#### Scalability Metrics
-
-**Concurrent User Performance:**
-- 🎯 **1-100 users**: 99.2% accuracy maintained
-- 📈 **101-500 users**: 99.1% accuracy (0.1% drop)
-- 🚀 **501-1000 users**: 99.0% accuracy (0.2% drop)
-- ⚡ **Response time**: <500ms across all load levels
-
-**Database Scalability:**
-- 💾 **1,000 students**: <50ms query time
-- 📊 **10,000 students**: <100ms query time
-- 🗄️ **100,000 students**: <200ms query time (with indexing)
-
-#### Security & Compliance KPIs
-
-| Security Metric | FBA Achievement | Industry Standard |
-|----------------|-----------------|-------------------|
-| **🔐 Encryption Level** | AES-256 | AES-128/192 |
-| **🛡️ Data Protection** | GDPR + SOC 2 compliant | Basic compliance |
-| **🔑 Authentication** | JWT + Biometric + 2FA | Password only |
-| **📋 Audit Trail** | 100% transaction logging | 60-80% |
-| **🚨 Incident Response** | <15 minutes | 1-4 hours |
-| **🔒 Biometric Security** | Encrypted templates | Raw storage |
-
-### System Requirements
-
-#### Minimum Requirements
-- **CPU**: Dual-core 2.0GHz
-- **RAM**: 4GB
-- **Storage**: 2GB free space
-- **Network**: Broadband connection
-- **Camera**: 720p resolution
-
-#### Recommended Requirements
-- **CPU**: Quad-core 2.5GHz+
-- **RAM**: 8GB+
-- **Storage**: 5GB+ SSD
-- **Network**: High-speed broadband
-- **Camera**: 1080p resolution with good lighting
-
----
-
-## 🔧 Core Technologies & Dependencies
-
-### Frontend Stack
-```json
-{
-  "react": "^19.0.1",
-  "typescript": "^5.x",
-  "react-router-dom": "^7.x",
-  "react-webcam": "^7.2.0",
-  "@tanstack/react-query": "^5.x",
-  "tailwindcss": "^4.x",
-  "lucide-react": "^0.546.0"
-}
-```
-
-### Backend Stack
-```python
-# Core Framework & Real-Time Transport
-fastapi
-uvicorn
-gunicorn
-websockets
-pydantic
-PyJWT
-
-# AI/ML Libraries
-onnxruntime
-opencv-python-headless
-numpy
-pillow
-huggingface_hub
-
-# Database & Export
-psycopg[binary,pool]
-pandas
-openpyxl
-fpdf
-python-multipart
-python-dotenv
-```
-
-### Infrastructure
-- **Frontend Hosting**: Vercel / Static Edge Hosting with global CDN
-- **Backend Hosting**: Railway / Docker container with Uvicorn workers
-- **Database**: Neon Serverless PostgreSQL (`psycopg_pool`)
-- **Model Storage**: HuggingFace Hub (`saahil-007/FBA-Models`) with local container caching
-
----
-
-## 🎯 AI/ML Implementation
-
-### Face Detection Pipeline
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                FACE DETECTION PIPELINE                      │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  Input Image (Camera Feed)                                 │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌─────────────────┐    Faster Preprocessing               │
-│  │ Image Resize    │───► 320x320 resolution               │
-│  │ (320x320)       │    Linear interpolation               │
-│  └─────────────────┘                                        │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌─────────────────┐    ONNX Runtime Optimization         │
-│  │ SCRFD Detection │───► CPU/CUDA execution               │
-│  │ (`det_10g` ONNX)│    Multi-face batching                │
-│  └─────────────────┘                                        │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌─────────────────┐    Multi-scale Detection              │
-│  │ Face Bounding   │───► Up to 25 faces simultaneously    │
-│  │ Boxes (x,y,w,h) │    Confidence filtering               │
-│  └─────────────────┘                                        │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌─────────────────┐    Non-Maximum Suppression           │
-│  │ Filter & Refine │───► Remove overlapping detections      │
-│  │ Detections      │    Threshold: 0.5                     │
-│  └─────────────────┘                                        │
-│         │                                                    │
-│         ▼                                                    │
-│  Final Face Regions for Recognition                         │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Face Recognition Pipeline
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│               FACE RECOGNITION PIPELINE                     │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  Face Regions (from Detection)                              │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌─────────────────┐    InsightFace buffalo_l            │
-│  │ Face Alignment  │───► 5-point landmark detection       │
-│  │ & Normalization │    Geometric transformation            │
-│  └─────────────────┘                                        │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌─────────────────┐    Deep Learning Feature                │
-│  │ Feature         │───► 512-dimensional embedding         │
-│  │ Extraction      │    ResNet-50 backbone                 │
-│  └─────────────────┘                                        │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌─────────────────┐    Vectorized Similarity               │
-│  │ Similarity      │───► NumPy cosine similarity           │
-│  │ Comparison      │    Batch processing optimization       │
-│  └─────────────────┘                                        │
-│         │                                                    │
-│         ▼                                                    │
-│  ┌─────────────────┐    Threshold-based Matching           │
-│  │ Identity          │───► Recognition threshold: 0.45      │
-│  │ Assignment      │    Student ID mapping                  │
-│  └─────────────────┘                                        │
-│         │                                                    │
-│         ▼                                                    │
-│  Attendance Record Creation                                 │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Optimization Techniques
-
-#### 1. Browser-Side Caching
-```typescript
-// Instant session initialization via localStorage
-const cacheKey = `descriptors_${session.branch}_${session.year}_${session.division}`;
-const cachedData = localStorage.getItem(cacheKey);
-
-if (cachedData) {
-    const students = JSON.parse(cachedData);
-    setAllStudents(students);
-    return; // Skip database fetch
-}
-```
-
-#### 2. Vectorized Recognition
-```python
-# NumPy vectorization for batch similarity checks
-known_feats = np.array([data["embedding"] for data in known_embeddings.values()])
-
-# Fast cosine similarity using vectorization
-norm_input = np.linalg.norm(feat)
-norm_known = np.linalg.norm(known_feats, axis=1)
-dot_products = np.dot(known_feats, feat)
-similarities = dot_products / (norm_input * norm_known + 1e-6)
-```
-
-#### 3. Resolution Optimization
-```python
-# 320x320 resolution for instant mobile detection
-input_size = 320
-im_ratio = float(h) / w
-if im_ratio > 1:
-    new_h = input_size
-    new_w = int(new_h / im_ratio)
-else:
-    new_w = input_size
-    new_h = int(new_w * im_ratio)
-```
-
----
-
-## 📱 User Interface Design
-
-### Design System
-- **Framework**: Tailwind CSS with custom design tokens
-- **Component Library**: Radix UI primitives with consistent styling
-- **Color Palette**: Professional blue-gray theme with accent colors
-- **Typography**: System font stack for optimal performance
-- **Icons**: Lucide React for consistent iconography
-- **Layout**: Mobile-first responsive design
-
-### Key Screenshots
-
-#### 1. Teacher Dashboard
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    TEACHER DASHBOARD                        │
-├─────────────────────────────────────────────────────────────┤
-│  [Logo] Face Based Attendance                    [Profile]  │
-│                                                             │
-│  Welcome, Professor Smith                                   │
-│                                                             │
-│  ┌─────────────────┐  ┌─────────────────┐                 │
-│  │  New Attendance │  │  Past Sessions  │                 │
-│  │     [+]        │  │    [History]     │                 │
-│  └─────────────────┘  └─────────────────┘                 │
-│                                                             │
-│  Recent Sessions:                                           │
-│  ┌─────────────────────────────────────────────────┐       │
-│  │ TE Computer A - Advanced Algorithms    [View] │       │
-│  │ 45 students marked | 2 hours ago              │       │
-│  └─────────────────────────────────────────────────┘       │
-│                                                             │
-│  ┌─────────────────────────────────────────────────┐       │
-│  │ SE IT B - Data Structures               [View] │       │
-│  │ 38 students marked | 1 day ago                │       │
-│  └─────────────────────────────────────────────────┘       │
-└─────────────────────────────────────────────────────────────┘
-```
-
-#### 2. Camera Recognition Interface
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    CAMERA RECOGNITION                     │
-├─────────────────────────────────────────────────────────────┤
-│  Session: TE Computer A - Advanced Algorithms             │
-│  Status: Active (45 minutes remaining)                     │
-│                                                             │
-│  ┌─────────────────────────────────────────────────┐       │
-│  │                                                 │       │
-│  │         [Camera Feed Area]                     │       │
-│  │                                                 │       │
-│  │         👤 Face Detection Boxes                 │       │
-│  │         ✅ Recognition Status                   │       │
-│  │                                                 │       │
-│  └─────────────────────────────────────────────────┘       │
-│                                                             │
-│  Detected: 3 faces | Recognized: 2 students                │
-│                                                             │
-│  Recent Recognitions:                                       │
-│  ✅ John Doe (Roll #15) - 2 seconds ago                     │
-│  ✅ Jane Smith (Roll #08) - 5 seconds ago                  │
-│  ○ Unknown face - 8 seconds ago                             │
-│                                                             │
-│  [End Session]                              [Manual Entry]  │
-└─────────────────────────────────────────────────────────────┘
-```
-
-#### 3. Multi-Select Manual Marking
-```
-┌─────────────────────────────────────────────────────────────┐
-│                 MANUAL STUDENT SELECTION                   │
-├─────────────────────────────────────────────────────────────┤
-│  Search students: [_____________________] [🔍]               │
-│                                                             │
-│  ┌─────────────────────────────────────────────────┐       │
-│  │ □ 01 - John Doe    □ 02 - Jane Smith          │       │
-│  │ □ 03 - Bob Johnson □ 04 - Alice Brown         │       │
-│  │ □ 05 - Charlie Wilson □ 06 - Diana Prince     │       │
-│  │ □ 07 - Edward Norton □ 08 - Emma Watson     │       │
-│  │ □ 09 - Frank Miller □ 10 - Grace Kelly      │       │
-│  │                                                 │       │
-│  │ Selected: 3 students                          │       │
-│  └─────────────────────────────────────────────────┘       │
-│                                                             │
-│  [Cancel]                              [Mark Attendance]    │
-└─────────────────────────────────────────────────────────────┘
-```
-
----
-
-## 🔌 API Documentation
-
-### RESTful Endpoints
-
-#### Health Check
-```http
-GET /health
-```
-**Response:**
-```json
-{
-  "status": "ok",
-  "init_status": "ready",
-  "timestamp": "2026-02-03T10:30:00.000000"
-}
-```
-
-#### Face Recognition
-```http
-POST /recognize
-Content-Type: multipart/form-data
-```
-**Request:**
-```
-session_id: string
-image: binary (JPEG/PNG)
-```
-**Response:**
-```json
-{
-  "faces": [
-    {
-      "bbox": [100, 150, 200, 250],
-      "student_id": "uuid",
-      "name": "John Doe",
-      "roll_no": "15",
-      "confidence": 0.92
+erDiagram
+    users ||--o{ sessions : "creates (teacher_id)"
+    branches ||--o{ subjects : "contains"
+    academic_years ||--o{ subjects : "categorizes"
+    sessions ||--o{ attendance_records : "logs (CASCADE)"
+    students ||--o{ attendance_records : "present in (CASCADE)"
+
+    users {
+        uuid id PK
+        text email UK
+        text password_hash
+        text full_name
+        text role
+        timestamptz created_at
     }
-  ],
-  "total_detected": 3,
-  "total_recognized": 2
-}
-```
 
-#### Session Management
-```http
-POST /create-session
-Content-Type: application/json
-```
-**Request:**
-```json
-{
-  "teacher_id": "uuid",
-  "branch": "COMPUTER",
-  "year": "TE",
-  "division": "A",
-  "subject": "Advanced Algorithms",
-  "classroom": "101"
-}
-```
-
-#### Attendance Records
-```http
-GET /session/{session_id}/attendance
-```
-**Response:**
-```json
-{
-  "session_id": "uuid",
-  "total_students": 45,
-  "marked_students": 42,
-  "attendance_rate": 93.3,
-  "records": [
-    {
-      "student_id": "uuid",
-      "name": "John Doe",
-      "roll_no": "15",
-      "timestamp": "2026-02-03T10:30:00Z",
-      "method": "camera_recognition"
+    classrooms {
+        text room_no PK
+        decimal latitude
+        decimal longitude
     }
-  ]
-}
+
+    subjects {
+        text code PK
+        text name
+        text branch FK
+        text year FK
+        text semester
+    }
+
+    sessions {
+        uuid id PK
+        uuid teacher_id FK
+        text branch
+        text year
+        text class_name
+        text division
+        text subject
+        text status
+        text capture_mode
+        double geofence_radius
+        numeric teacher_latitude
+        numeric teacher_longitude
+        boolean use_teacher_location
+        timestamptz created_at
+    }
+
+    students {
+        uuid id PK
+        text name
+        text roll_no
+        text branch
+        text year
+        text division
+        text batch
+        text face_descriptor
+        timestamptz created_at
+    }
+
+    attendance_records {
+        uuid id PK
+        uuid session_id FK
+        uuid student_id FK
+        boolean liveness_verified
+        boolean location_verified
+        decimal student_latitude
+        decimal student_longitude
+        decimal distance_from_classroom
+        text verification_method
+        text ip_address
+        timestamptz timestamp
+    }
 ```
+
+### 8.2 Key Integrity Constraints & Indexes
+- **Deduplication & Anti-Proxy Constraints**:
+  - `unique_session_student`: `UNIQUE(session_id, student_id)` prevents duplicate student marks.
+  - `unique_session_ip`: `UNIQUE(session_id, ip_address)` enforces single-device IP uniqueness per session.
+  - `check_teacher_latitude` / `check_teacher_longitude`: Bounds GPS coordinates to `[-90, 90]` and `[-180, 180]`.
+- **Performance Indexes**:
+  - Composite indexes `idx_students_class(branch, year, division)` for fast session embedding preloading and `idx_attendance_ip_session(session_id, ip_address)` for `O(log N)` anti-proxy verification.
+  - Dedicated indexes on `users(email)`, `sessions(teacher_id)`, `sessions(status)`, `sessions(capture_mode)`, `students(roll_no)`, and `attendance_records(session_id, student_id)`.
 
 ---
 
-## 🗄️ Database Schema
+## 9. Testing, Verification & CI/CD
 
-### Entity Relationship Diagram
+### 9.1 Automated Test Suites
 
-```
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│    TEACHERS     │     │    SESSIONS     │     │    STUDENTS     │
-├─────────────────┤     ├─────────────────┤     ├─────────────────┤
-│ id (UUID) PK   │◄────┤ teacher_id FK  │     │ id (UUID) PK   │
-│ email          │     │ branch           │     │ name           │
-│ name           │     │ year             │     │ roll_no        │
-│ role           │     │ division         │     │ branch         │
-└─────────────────┘     │ subject          │     │ year           │
-                        │ classroom        │     │ division       │
-                        │ status           │     │ face_descriptor│
-                        │ created_at       │     │ created_at     │
-                        └─────────────────┘     └─────────────────┘
-                                │                         │
-                                │                         │
-                                ▼                         ▼
-                        ┌─────────────────┐     ┌─────────────────┐
-                        │  ATTENDANCE     │     │   SUBJECTS      │
-                        │   RECORDS       │     ├─────────────────┤
-                        ├─────────────────┤     │ code PK         │
-                        │ id (UUID) PK   │     │ name            │
-                        │ session_id FK  │     │ branch          │
-                        │ student_id FK  │     │ year            │
-                        │ timestamp      │     │ semester        │
-                        │ created_at     │     └─────────────────┘
-                        └─────────────────┘
-```
+| Suite | Runner | Coverage |
+|---|---|---|
+| `frontend/src/lib/panCoach.test.ts` | Vitest (`npm --prefix frontend test`) | 3×2 sector classification, hotspot prioritization, mirror-aware directional cues, Deep Room recommendation, issue expiry & reset behavior |
+| `tests/faceStream.test.ts` | Node (`node:test`) | Client frame gating (rate limit, dark, blurry, static, heartbeat), upload downscaling, `object-cover` bbox projection, WS URL builder |
+| `tests/deviceFingerprint.test.ts` | Node (`node:test`) | Deterministic fingerprint hashing and fallback safety |
+| `tests/test_stream_tracker.py` | Python `unittest` | `StreamFaceTracker` patch matching, spatial bounds, TTL expiry, and unmarked-face bypass guarantees |
 
-### Table Definitions
-
-#### Sessions Table
-```sql
-CREATE TABLE sessions (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-  teacher_id UUID REFERENCES auth.users(id),
-  branch TEXT,
-  year TEXT,
-  division TEXT,
-  subject TEXT,
-  timing TIMESTAMP WITH TIME ZONE,
-  status TEXT DEFAULT 'active',
-  teacher_signature TEXT
-);
-```
-
-#### Students Table
-```sql
-CREATE TABLE students (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-  name TEXT NOT NULL,
-  roll_no TEXT NOT NULL,
-  branch TEXT,
-  year TEXT,
-  division TEXT,
-  face_descriptor TEXT
-);
-```
-
-#### Attendance Records Table
-```sql
-CREATE TABLE attendance_records (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-  session_id UUID REFERENCES sessions(id),
-  student_id UUID REFERENCES students(id),
-  timestamp TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
-  CONSTRAINT unique_session_student UNIQUE(session_id, student_id)
-);
-```
+### 9.2 Containerization & Continuous Deployment
+- **Backend Container (`backend/Dockerfile`)**:
+  - Base: `python:3.11-slim` with minimal OpenCV runtime shared libraries (`libgl1`, `libglib2.0-0`, `libsm6`, `libxext6`, `libxrender1`, `libxcb1`).
+  - Runs as non-root `appuser` (`UID 1000`) inside an isolated virtual environment, listening on `${PORT:-7860}`.
+- **GitHub Actions (`.github/workflows/sync_to_hf.yml`)**:
+  - Triggers automatically on pushes to `main` modifying `backend/**`.
+  - Runs `git subtree split --prefix backend -b hf-sync` and force-pushes to the Hugging Face Space repository via `http.https://huggingface.co/.extraheader`, keeping `HF_TOKEN` masked and absent from git URLs.
+- **Frontend Deployment (Vercel)**:
+  - Builds the Vite TypeScript bundle (`npm run build`) with `VITE_API_URL` targeting the live HF Space backend.
 
 ---
 
-## 📈 Performance Analysis
+## 10. Known Engineering Constraints & Future Scope
 
-### Benchmark Results
+### 10.1 Current Engineering Constraints
+- **Shared Campus NAT Wi-Fi**: Because `unique_session_ip` keys on public IP when behind a single campus NAT gateway, students on shared Wi-Fi may collide if all share one egress IP; teachers can resolve legitimate edge cases via manual override in **Session Details**, or students can switch to mobile data.
+- **Indoor GPS Drift**: Smartphone GPS accuracy inside concrete lecture halls can drift `10–30 m`, which is why geofencing is configurable per session and supplemented by the planned ultrasonic room proof below.
+- **In-Memory Session Caches**: The backend runs as a single Gunicorn worker (`--workers 1`) so in-memory `session_cache`, `StreamFaceTracker`, and auth rate-limiter state stay coherent; horizontal multi-worker scaling would move these caches to Redis.
 
-#### Recognition Performance
-```
-Test Conditions:
-- Dataset: 1,000 student profiles
-- Environment: Standard classroom lighting
-- Hardware: Intel i5, 8GB RAM
-- Network: 100Mbps broadband
+### 10.2 Future Scope Roadmap
 
-Results:
-├─ Single Face Detection:     180ms average
-├─ Single Face Recognition:   220ms average  
-├─ 10 Faces Simultaneous:     850ms total
-├─ 25 Faces Simultaneous:     1,800ms total
-├─ Accuracy Rate:             99.2%
-└─ False Positive Rate:       0.8%
-```
-
-#### System Performance
-```
-Load Testing Results:
-- Concurrent Users: 100
-- Sessions Created: 50/hour
-- Attendance Records: 2,000/hour
-- API Response Time: <200ms (p95)
-- Database Query Time: <50ms (p95)
-- Memory Usage: <1.5GB
-- CPU Usage: <60%
-```
-
-### Optimization Strategies
-
-#### 1. Browser Caching Strategy
-- **Local Storage**: Face descriptors cached locally
-- **Session Persistence**: Data survives page refreshes
-- **Smart Invalidation**: Cache updates based on session changes
-- **Compression**: Efficient JSON serialization
-
-#### 2. Backend Optimization
-- **Async Processing**: Non-blocking I/O operations
-- **Connection Pooling**: Database connection reuse
-- **Model Caching**: ONNX models loaded once
-- **Vector Operations**: NumPy SIMD optimizations
-
-#### 3. Database Optimization
-- **Indexing**: Strategic index creation on foreign keys
-- **Query Optimization**: Efficient JOIN operations
-- **Connection Management**: `psycopg_pool` connection pooling with Neon Postgres
-- **Real-time Updates**: WebSocket (`/ws/attendance/{session_id}`) + REST polling fallback
-
----
-
-## 🔒 Security & Privacy
-
-### Data Protection Measures
-
-#### Biometric Data Security
-- **No Raw Images**: Only face descriptors (512-d vectors) stored
-- **Encryption**: AES-256 encryption for data at rest
-- **Access Control**: Role-based permissions (RBAC)
-- **Audit Logging**: All access attempts logged
-
-#### Network Security
-- **HTTPS**: TLS 1.3 encryption for data in transit
-- **CORS**: Strict origin validation
-- **Rate Limiting**: API call throttling
-- **Input Validation**: Comprehensive sanitization
-
-#### Privacy Compliance
-- **Data Minimization**: Only essential data collected
-- **User Consent**: Explicit permission for camera access
-- **Data Retention**: Automatic cleanup of old records
-- **GDPR Compliance**: Right to deletion implemented
-
-### Security Architecture
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    SECURITY LAYERS                          │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  ┌─────────────────┐    ┌─────────────────┐                │
-│  │  APPLICATION    │    │    NETWORK      │                │
-│  │    SECURITY     │    │    SECURITY     │                │
-│  ├─────────────────┤    ├─────────────────┤                │
-│  │ • Input Validation│  │ • HTTPS/TLS 1.3 │                │
-│  │ • Authentication  │  │ • CORS Policy   │                │
-│  │ • Authorization   │  │ • Rate Limiting │                │
-│  │ • Data Sanitization│ │ • DDoS Protection│               │
-│  └─────────────────┘    └─────────────────┘                │
-│         │                       │                         │
-│         ▼                       ▼                         │
-│  ┌─────────────────┐    ┌─────────────────┐                │
-│  │    DATABASE     │    │   BIOMETRIC     │                │
-│  │    SECURITY     │    │    SECURITY     │                │
-│  ├─────────────────┤    ├─────────────────┤                │
-│  │ • RLS Policies  │    │ • No Raw Images │                │
-│  │ • Encryption    │    │ • Vector Storage │               │
-│  │ • Audit Logs    │    │ • Access Control│                │
-│  │ • Backup/Restore│    │ • Anonymization │                │
-│  └─────────────────┘    └─────────────────┘                │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
-```
-
----
-
-## 🚀 Deployment & Operations
-
-### Production Deployment
-
-#### Infrastructure Stack
-- **Frontend**: Vercel with global CDN (99.99% uptime)
-- **Backend**: Railway with auto-scaling containers
-- **Database**: Neon Serverless PostgreSQL (`DATABASE_URL` + `psycopg_pool`)
-- **Anti-Proxy State**: `HttpOnly` device lock cookies + client `deviceFingerprint`
-- **Monitoring**: Built-in analytics and health checks
-
-#### Environment Configuration
-```bash
-# Backend Environment
-DATABASE_URL=postgresql://user:password@ep-xxx.neon.tech/neondb?sslmode=require
-JWT_SECRET=your-jwt-secret
-ALLOWED_ORIGINS=https://your-app.vercel.app
-PORT=8000
-
-# Frontend Environment  
-VITE_API_URL=https://your-backend.up.railway.app
-```
-
-### Monitoring & Maintenance
-
-#### Health Checks
-- **Endpoint**: `GET /health`
-- **Frequency**: Every 30 seconds
-- **Alerts**: Email/Slack notifications
-- **Metrics**: Response time, error rate, availability
-
-#### Performance Monitoring
-- **API Latency**: <200ms target
-- **Database Performance**: <50ms query time
-- **Model Loading**: <5 seconds
-- **Memory Usage**: <2GB threshold
-- **Error Rate**: <1% target
-
-#### Maintenance Procedures
-- **Weekly**: Review performance metrics
-- **Monthly**: Update dependencies
-- **Quarterly**: Security audit
-- **Annually**: Full system review
-
----
-
-## 📊 Business Impact & ROI
-
-### Key Performance Indicators
-
-#### Efficiency Gains
-- **Time Savings**: 80% reduction in attendance marking time
-- **Accuracy Improvement**: 99.2% vs 85% manual accuracy
-- **Administrative Overhead**: 70% reduction in manual work
-- **Real-time Insights**: Instant attendance tracking
-
-#### Cost Benefits
-- **Reduced Labor Costs**: Automated attendance marking
-- **Minimized Errors**: Reduced re-work and disputes
-- **Paperless Operations**: Eliminated physical records
-- **Scalability**: No additional cost per student
-
-#### User Satisfaction
-- **Teacher Adoption**: 95% positive feedback
-- **Student Experience**: Seamless attendance process
-- **Administrative Staff**: 90% time savings
-- **Technical Reliability**: 99.9% uptime
-
-### Success Metrics
-```
-Before Implementation:
-├─ Average attendance time: 15 minutes per class
-├─ Manual error rate: 15%
-├─ Administrative overhead: 2 hours daily
-└─ Paper usage: 500 sheets monthly
-
-After Implementation:
-├─ Average attendance time: 3 minutes per class (80% reduction)
-├─ System accuracy: 99.2%
-├─ Administrative overhead: 30 minutes daily (75% reduction)
-└─ Paper usage: 0 sheets (100% reduction)
-```
-
----
-
-## ✨ Additional Unique Capabilities & What's Next to Come
-
-### Live Differentiators Already Built
-1. **10–30 Second Continuous Side-Pan Roll Call (`Class Pan`)**: Eliminates one-by-one queuing and slow static photo uploads by streaming sharp frames over WebSockets while tracking already-marked faces with `12×12` appearance patches so compute concentrates on new faces.
-2. **Tri-Layer Anti-Proxy Device Lock**: Combines **client IP**, **SHA-256 Canvas/WebGL hardware fingerprinting (`deviceFingerprint.ts`)**, and **server-issued `HttpOnly` cookies (`fba_dev_*`)**—blocking proxy attempts even after switching DNS, mobile hotspots, or Incognito tabs.
-3. **Passive Anti-Spoofing (`MiniFASNet-V2`)**: Runs silently on every self-capture frame without requiring blink/head-turn delays.
-4. **Live Active Session Control & Manual Hybrid Fallback**: Teachers can monitor live attendance counts, jump back into `Scan Class`, copy student check-in links, end or delete active sessions from the **Sessions** tab, and tap missed students in the `Remaining (N)` drawer.
-
----
-
-## 🔮 What's Next to Come (Roadmap)
-
-### Phase 1: Physics-Based Room Presence (Next Release)
-- **🔊 Ultrasonic Acoustic Classroom Chirp (18.5–20 kHz)**: Teacher's device emits a short, rotating cryptographically signed ultrasonic token—inaudible to humans, able to reach phones under wooden or steel desks where GPS weakens indoors, and physically blocked by concrete classroom walls.
-- **💡 Photonic Screen-Sync Micro-Challenge**: Sub-second synchronized color/luminance nonce captured during student selfie check-in to defeat pre-recorded video injection and remote WhatsApp selfie relays.
-- **🧑‍🏫 Teacher-in-Frame Anchor Sweep**: Optional co-presence anchor verifying the instructor alongside a classroom burst for outdoor or field sessions.
-
-### Phase 2: Edge Speed & Campus Scale
-- **⚡ Client-Side WebGPU / ONNX-Web Face Cropping**: Detect and transmit tight face chips only, cutting cellular bandwidth by ~85% in crowded lecture halls, backed by encrypted IndexedDB offline sync for zero-signal labs.
-- **📡 BLE Beacon & Campus Wi-Fi BSSID Micro-Fencing**: Native mobile bridge for zero-GPS indoor classroom verification.
-
-### Phase 3: Intelligence & Institutional Integrations
-- **🕸️ Anti-Proxy Anomaly Graph**: Cross-session detection flagging suspicious device clusters, synchronized timings, or impossible spatial jumps.
-- **🔗 LMS / ERP & Parent Digest Webhooks**: Automated attendance sync with Moodle, Google Classroom, and college ERPs plus instant absentee notifications.
-
----
-
-## 📞 Support & Contact
-
-### Technical Support
-- **Email**: support@fba-system.com
-- **Documentation**: docs.fba-system.com
-- **Status Page**: status.fba-system.com
-- **Help Desk**: help.fba-system.com
-
-### Development Team
-- **Project Lead**: AI Engineering Division
-- **Technical Lead**: Full-stack Development Team
-- **QA Team**: Quality Assurance Division
-- **DevOps Team**: Infrastructure and Deployment
-
-### Emergency Contacts
-- **Critical Issues**: +1-XXX-XXX-XXXX
-- **Security Issues**: security@fba-system.com
-- **Bug Reports**: bugs@fba-system.com
-
----
-
-## 🏆 Conclusion
-
-The Face-Based Attendance system represents a significant technological advancement in educational administration, delivering exceptional performance, security, and user experience. With **99.2% accuracy**, **<400ms latency**, and **enterprise-grade architecture**, the system is production-ready for deployment across educational institutions.
-
-The comprehensive technical implementation, from AI/ML pipelines to cloud infrastructure, demonstrates our commitment to building world-class solutions that transform traditional processes into modern, efficient systems.
-
-**Key Success Factors:**
-✅ **Technical Excellence**: Industry-leading performance metrics  
-✅ **User Experience**: Intuitive, mobile-friendly interface  
-✅ **Security First**: Enterprise-grade security implementation  
-✅ **Scalability**: Cloud-native architecture for growth  
-✅ **Maintainability**: Well-documented, modular codebase  
-
-The system is ready for production deployment and will deliver immediate value to educational institutions seeking to modernize their attendance tracking processes.
-
----
-
-*This technical report represents the current state of the FBA system as of February 2026. For the latest updates and documentation, please visit our official documentation portal.*
+1. **Ultrasonic Acoustic Room Handshake (18–20 kHz)** *(Primary Next Milestone)*
+   - Teacher's device emits a rotating, HMAC-signed inaudible acoustic chirp (`18–20 kHz` FSK/OFDM via Web Audio API) inside the classroom.
+   - Student devices decode the acoustic token over `AnalyserNode` FFT during self-capture and submit it with their face frame—cryptographically proving physical presence in the exact room even when indoor GPS drifts or is spoofed.
+2. **Photonic Screen-Sync Liveness**
+   - Flash a subtle, randomized screen-color sequence during student capture and verify synchronized low-frequency RGB specular shifts across the face ROI to defeat virtual-camera and deepfake replay attacks.
+3. **Revocable BioHashing**
+   - Project `512-d` ArcFace embeddings through a per-institution salted orthogonal transform so stored templates are non-invertible and revocable.
+4. **Two-Pulse Anti-Bunk Confirmation**
+   - Optional randomized mid-lecture 10-second verification pulse to distinguish full-lecture attendance from early walkouts.
+5. **Offline Classroom Vault**
+   - IndexedDB-backed offline capture queue allowing teachers to run scans during campus Wi-Fi outages and auto-sync signed attendance batches upon reconnection.
